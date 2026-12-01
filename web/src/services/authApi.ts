@@ -27,12 +27,18 @@ export interface AuthResponse {
 }
 
 /**
+ * @brief Represents an application-level user role.
+ */
+export type ApplicationRole = "user" | "administrator";
+
+/**
  * @brief Represents the current authenticated user's session information.
  */
 export interface AuthSession {
   authenticated: boolean;
   userId: string | null;
   requiresProfileSetup: boolean;
+  role: ApplicationRole | null;
 }
 
 /**

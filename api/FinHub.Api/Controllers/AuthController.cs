@@ -94,9 +94,8 @@ public sealed class AuthController(
         }
 
         SetAuthCookies(result.Response);
-        bool requiresProfileSetup = !await HasCompleteProfileAsync(
-            result.Response.UserId,
-            cancellationToken);
+        Profile? profile = await GetProfileAsync(result.Response.UserId, cancellationToken);
+        bool requiresProfileSetup = !HasCompleteProfile(profile);
         return StatusCode(
             result.StatusCode,
             ToClientResponse(result.Response, requiresProfileSetup));
@@ -214,11 +213,16 @@ public sealed class AuthController(
             return Ok(UnauthenticatedSession());
         }
 
-        // Include whether the authenticated user still needs to complete their profile.
-        bool requiresProfileSetup = !await HasCompleteProfileAsync(
-            userResult.UserId.Value,
-            cancellationToken);
-        return Ok(new { authenticated = true, userId = userResult.UserId, requiresProfileSetup });
+        Profile? profile = await GetProfileAsync(userResult.UserId.Value, cancellationToken);
+        bool requiresProfileSetup = !HasCompleteProfile(profile);
+
+        return Ok(new
+        {
+            authenticated = true,
+            userId = userResult.UserId,
+            requiresProfileSetup,
+            role = profile?.Role
+        });
     }
 
     /// <summary>
@@ -341,7 +345,8 @@ public sealed class AuthController(
     {
         authenticated = false,
         userId = (Guid?)null,
-        requiresProfileSetup = false
+        requiresProfileSetup = false,
+        role = (string?)null
     };
 
     /// <summary>
@@ -463,21 +468,25 @@ public sealed class AuthController(
         };
 
     /// <summary>
-    /// Checks if the user has a complete profile by verifying that the first name, last name, and date of birth are not null.
+    /// Loads the application profile for the specified user.
     /// </summary>
-    /// <param name="userId">The ID of the user to check.</param>
+    /// <param name="userId">The ID of the user whose profile is loaded.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>True if the user has a complete profile, false otherwise.</returns>
-    private async Task<bool> HasCompleteProfileAsync(
+    /// <returns>The profile, or null when no profile exists.</returns>
+    private Task<Profile?> GetProfileAsync(
         Guid userId,
         CancellationToken cancellationToken)
-    {
-        Profile? profile = await dbContext.Profiles
+        => dbContext.Profiles
             .AsNoTracking()
             .SingleOrDefaultAsync(item => item.Id == userId, cancellationToken);
 
-        return profile?.FirstName is not null &&
-            profile.LastName is not null &&
-            profile.DateOfBirth is not null;
-    }
+    /// <summary>
+    /// Checks whether a profile has all required setup fields.
+    /// </summary>
+    /// <param name="profile">The profile to check, or null when no profile exists.</param>
+    /// <returns>True when first name, last name, and date of birth are present.</returns>
+    private static bool HasCompleteProfile(Profile? profile) =>
+        profile?.FirstName is not null &&
+        profile.LastName is not null &&
+        profile.DateOfBirth is not null;
 }
