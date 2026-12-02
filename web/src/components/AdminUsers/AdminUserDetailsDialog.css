@@ -1,0 +1,19 @@
+.admin-user-details-form {
+  padding-bottom: 8px;
+}
+
+.admin-user-details-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.admin-user-details-full-width {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 480px) {
+  .admin-user-details-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
