@@ -295,9 +295,7 @@
   box-shadow: none;
 }
 
-.admin-users-account-control
-  .MuiSwitch-switchBase
-  .MuiTouchRipple-child,
+.admin-users-account-control .MuiSwitch-switchBase .MuiTouchRipple-child,
 .admin-users-account-control
   .MuiSwitch-switchBase
   .MuiTouchRipple-rippleVisible {

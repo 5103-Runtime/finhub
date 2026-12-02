@@ -6,6 +6,7 @@ import {
   Button,
   Divider,
   IconButton,
+  ListItemIcon,
   Menu,
   MenuItem,
   Stack,
@@ -15,11 +16,13 @@ import {
 import MenuRounded from "@mui/icons-material/MenuRounded";
 import CloseRounded from "@mui/icons-material/CloseRounded";
 import KeyboardArrowDownRounded from "@mui/icons-material/KeyboardArrowDownRounded";
+import SwapHorizRounded from "@mui/icons-material/SwapHorizRounded";
 import NotificationsNoneRounded from "@mui/icons-material/NotificationsNoneRounded";
 import ErrorOutlineRounded from "@mui/icons-material/ErrorOutlineRounded";
 import WarningAmberRounded from "@mui/icons-material/WarningAmberRounded";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useLogout } from "@app/hooks/useLogout";
+import { getSession } from "@app/services/authApi";
 import { getProfile, type ProfileResponse } from "@app/services/profileApi";
 import {
   dismissAlert,
@@ -41,7 +44,7 @@ import {
 import { formatDashboardCurrency } from "@app/utils/finance";
 import "./Navbar.css";
 
-const navigationItems = [
+const userNavigationItems = [
   { label: "Overview", href: "/overview" },
   { label: "Accounts", href: "/accounts" },
   { label: "Transactions", href: "/transactions" },
@@ -49,10 +52,24 @@ const navigationItems = [
   { label: "Reports", href: "/reports" },
 ];
 
-export default function Navbar() {
+const adminNavigationItems = [
+  { label: "Users", href: "/admin/users" },
+  { label: "Mappings", href: "/admin/mappings" },
+];
+
+interface NavbarProps {
+  variant?: "user" | "admin";
+}
+
+export default function Navbar({ variant = "user" }: NavbarProps) {
+  const isAdminView = variant === "admin";
+  const navigationItems = isAdminView
+    ? adminNavigationItems
+    : userNavigationItems;
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileAnchor, setProfileAnchor] = useState<null | HTMLElement>(null);
   const [profile, setProfile] = useState<ProfileResponse | null>(null);
+  const [isAdministrator, setIsAdministrator] = useState(false);
   const [unreadInsightCount, setUnreadInsightCount] = useState(0);
   const [unreadInsights, setUnreadInsights] = useState<InsightAlertResponse[]>(
     [],
@@ -77,6 +94,20 @@ export default function Navbar() {
   useEffect(() => {
     let isCurrentRequest = true;
 
+    if (!isAdminView) {
+      getSession()
+        .then((session) => {
+          if (isCurrentRequest) {
+            setIsAdministrator(session.role === "administrator");
+          }
+        })
+        .catch((error) => {
+          if (isCurrentRequest) {
+            console.error("Unable to load session role for navbar:", error);
+          }
+        });
+    }
+
     getProfile()
       .then((currentProfile) => {
         if (isCurrentRequest) {
@@ -92,9 +123,13 @@ export default function Navbar() {
     return () => {
       isCurrentRequest = false;
     };
-  }, []);
+  }, [isAdminView]);
 
   useEffect(() => {
+    if (isAdminView) {
+      return;
+    }
+
     let animationFrame = 0;
 
     const updateScrollPosition = () => {
@@ -118,9 +153,13 @@ export default function Navbar() {
         window.cancelAnimationFrame(animationFrame);
       }
     };
-  }, []);
+  }, [isAdminView]);
 
   useEffect(() => {
+    if (isAdminView) {
+      return;
+    }
+
     let isCurrentRequest = true;
 
     const refreshUnreadInsights = (showPopup = false) => {
@@ -172,7 +211,7 @@ export default function Navbar() {
       window.removeEventListener(INSIGHTS_CHANGED_EVENT, handleInsightChange);
       window.removeEventListener("focus", handleWindowFocus);
     };
-  }, []);
+  }, [isAdminView]);
 
   const closeMobileMenu = () => setMobileOpen(false);
   const firstName = profile?.firstName.trim() ?? "";
@@ -296,7 +335,7 @@ export default function Navbar() {
   return (
     <Box component="header" className="dashboard-navbar">
       <Link
-        to="/overview"
+        to={isAdminView ? "/admin/users" : "/overview"}
         className="dashboard-brand"
         onClick={closeMobileMenu}
       >
@@ -320,27 +359,29 @@ export default function Navbar() {
       </Stack>
 
       <Stack className="dashboard-actions" direction="row">
-        <IconButton
-          onClick={(event) => {
-            if (window.matchMedia("(max-width: 800px)").matches) {
-              setNotificationAnchor(event.currentTarget);
-            } else {
-              setNotificationAnchor(profileTriggerRef.current);
-            }
-          }}
-          className="dashboard-insight-button"
-          aria-label={`${unreadInsightCount} unread insights`}
-          title="Insights"
-        >
-          <Badge
-            badgeContent={unreadInsightCount}
-            color="error"
-            max={99}
-            invisible={unreadInsightCount === 0}
+        {!isAdminView ? (
+          <IconButton
+            onClick={(event) => {
+              if (window.matchMedia("(max-width: 800px)").matches) {
+                setNotificationAnchor(event.currentTarget);
+              } else {
+                setNotificationAnchor(profileTriggerRef.current);
+              }
+            }}
+            className="dashboard-insight-button"
+            aria-label={`${unreadInsightCount} unread insights`}
+            title="Insights"
           >
-            <NotificationsNoneRounded />
-          </Badge>
-        </IconButton>
+            <Badge
+              badgeContent={unreadInsightCount}
+              color="error"
+              max={99}
+              invisible={unreadInsightCount === 0}
+            >
+              <NotificationsNoneRounded />
+            </Badge>
+          </IconButton>
+        ) : null}
         <Button
           ref={profileTriggerRef}
           className="dashboard-profile-trigger"
@@ -360,6 +401,32 @@ export default function Navbar() {
           onClose={() => setProfileAnchor(null)}
           className="dashboard-profile-menu"
         >
+          {isAdminView ? (
+            <MenuItem
+              component={Link}
+              to="/overview"
+              className="dashboard-view-switch-item"
+              onClick={() => setProfileAnchor(null)}
+            >
+              <ListItemIcon className="dashboard-view-switch-icon">
+                <SwapHorizRounded />
+              </ListItemIcon>
+              View as User
+            </MenuItem>
+          ) : isAdministrator ? (
+            <MenuItem
+              component={Link}
+              to="/admin/users"
+              className="dashboard-view-switch-item"
+              onClick={() => setProfileAnchor(null)}
+            >
+              <ListItemIcon className="dashboard-view-switch-icon">
+                <SwapHorizRounded />
+              </ListItemIcon>
+              Return to Admin
+            </MenuItem>
+          ) : null}
+          <Divider />
           <MenuItem
             component={Link}
             to="/profile"
@@ -380,7 +447,7 @@ export default function Navbar() {
         </Menu>
         <Menu
           anchorEl={notificationAnchor}
-          open={Boolean(notificationAnchor)}
+          open={!isAdminView && Boolean(notificationAnchor)}
           onClose={() => setNotificationAnchor(null)}
           className="dashboard-notification-menu"
           anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
@@ -493,41 +560,43 @@ export default function Navbar() {
         </IconButton>
       </Stack>
 
-      <Snackbar
-        open={Boolean(newInsight)}
-        autoHideDuration={6000}
-        onClose={() => setNewInsight(null)}
-        anchorOrigin={{ vertical: "top", horizontal: "right" }}
-        className="dashboard-insight-toast"
-        style={{ top: `${toastTop}px` }}
-      >
-        {newInsight ? (
-          <Box
-            className="dashboard-insight-toast-content"
-            role="alert"
-            onClick={() => {
-              setNewInsight(null);
-              navigate("/insights");
-            }}
-          >
-            <NotificationsNoneRounded />
-            <Box>
-              <Typography component="h2">
-                {getAlertTitle(newInsight)}
-              </Typography>
-              <Typography>
-                {formatDashboardCurrency(
-                  newInsight.amount,
-                  newInsight.currency ?? "CAD",
-                )}
-                {" · New insight detected"}
-              </Typography>
+      {!isAdminView ? (
+        <Snackbar
+          open={Boolean(newInsight)}
+          autoHideDuration={6000}
+          onClose={() => setNewInsight(null)}
+          anchorOrigin={{ vertical: "top", horizontal: "right" }}
+          className="dashboard-insight-toast"
+          style={{ top: `${toastTop}px` }}
+        >
+          {newInsight ? (
+            <Box
+              className="dashboard-insight-toast-content"
+              role="alert"
+              onClick={() => {
+                setNewInsight(null);
+                navigate("/insights");
+              }}
+            >
+              <NotificationsNoneRounded />
+              <Box>
+                <Typography component="h2">
+                  {getAlertTitle(newInsight)}
+                </Typography>
+                <Typography>
+                  {formatDashboardCurrency(
+                    newInsight.amount,
+                    newInsight.currency ?? "CAD",
+                  )}
+                  {" · New insight detected"}
+                </Typography>
+              </Box>
             </Box>
-          </Box>
-        ) : (
-          <span />
-        )}
-      </Snackbar>
+          ) : (
+            <span />
+          )}
+        </Snackbar>
+      ) : null}
 
       {mobileOpen && (
         <Box className="dashboard-mobile-menu">
@@ -546,6 +615,27 @@ export default function Navbar() {
             </Link>
           ))}
           <Divider />
+          {isAdminView ? (
+            <Button
+              component={Link}
+              to="/overview"
+              className="dashboard-mobile-link"
+              startIcon={<SwapHorizRounded />}
+              onClick={closeMobileMenu}
+            >
+              View as User
+            </Button>
+          ) : isAdministrator ? (
+            <Button
+              component={Link}
+              to="/admin/users"
+              className="dashboard-mobile-link"
+              startIcon={<SwapHorizRounded />}
+              onClick={closeMobileMenu}
+            >
+              Return to Admin
+            </Button>
+          ) : null}
           <Button
             component={Link}
             to="/profile"

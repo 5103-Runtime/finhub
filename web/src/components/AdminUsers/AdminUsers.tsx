@@ -77,11 +77,13 @@ export default function AdminUsers() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { sortBy, sortOrder } = getAdminUserSort(searchParams);
   const [users, setUsers] = useState<AdminUserResponse[]>([]);
+  // TODO: Load and persist status through the admin enable/disable API.
   const [accountEnabledById, setAccountEnabledById] = useState<
     Record<string, boolean>
   >({});
-  const [selectedUser, setSelectedUser] =
-    useState<AdminUserResponse | null>(null);
+  const [selectedUser, setSelectedUser] = useState<AdminUserResponse | null>(
+    null,
+  );
   const [search, setSearch] = useState("");
   const [rowAnimationKey, setRowAnimationKey] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -270,20 +272,13 @@ export default function AdminUsers() {
                   All users
                 </Typography>
                 <Typography className="admin-users-result-count">
-                  {search.trim()
-                    ? `${filteredUsers.length} of `
-                    : ""}
-                  {users.length}{" "}
-                  {users.length === 1 ? "account" : "accounts"}
+                  {search.trim() ? `${filteredUsers.length} of ` : ""}
+                  {users.length} {users.length === 1 ? "account" : "accounts"}
                   {" · "}
-                  {search.trim()
-                    ? `${filteredUserCount} of `
-                    : ""}
+                  {search.trim() ? `${filteredUserCount} of ` : ""}
                   {userCount} {userCount === 1 ? "user" : "users"}
                   {" · "}
-                  {search.trim()
-                    ? `${filteredAdministratorCount} of `
-                    : ""}
+                  {search.trim() ? `${filteredAdministratorCount} of ` : ""}
                   {administratorCount}{" "}
                   {administratorCount === 1 ? "admin" : "admins"}
                 </Typography>
