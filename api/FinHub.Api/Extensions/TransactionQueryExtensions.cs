@@ -10,23 +10,30 @@ namespace FinHub.Api.Extensions;
 public static class TransactionQueryExtensions
 {
     /// <summary>
-    /// Applies user-supplied transaction filters to an ownership-scoped query.
+    /// Applies user-supplied transaction filters to a transaction query.
+    /// It does not limit the query to an owner; the caller does that.
     /// </summary>
-    /// <param name="query">The ownership-scoped transaction query.</param>
+    /// <param name="query">The transaction query to narrow.</param>
     /// <param name="filters">The filters to apply.</param>
     /// <returns>The query restricted to the matching transactions.</returns>
     public static IQueryable<Transaction> ApplyFilters(
         this IQueryable<Transaction> query,
         TransactionFilters filters)
     {
-        if (filters.AccountId is not null)
+        if (filters.AccountIds.Count > 0)
         {
-            query = query.Where(transaction => transaction.AccountId == filters.AccountId.Value);
+            query = query.Where(transaction => filters.AccountIds.Contains(transaction.AccountId));
         }
 
-        if (filters.CategoryId is not null)
+        if (filters.CategoryIds.Count > 0)
         {
-            query = query.Where(transaction => transaction.CategoryId == filters.CategoryId.Value);
+            query = filters.Uncategorized
+                ? query.Where(transaction =>
+                    transaction.CategoryId == null
+                    || filters.CategoryIds.Contains(transaction.CategoryId.Value))
+                : query.Where(transaction =>
+                    transaction.CategoryId != null
+                    && filters.CategoryIds.Contains(transaction.CategoryId.Value));
         }
         else if (filters.Uncategorized)
         {

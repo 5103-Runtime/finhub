@@ -25,15 +25,16 @@ public sealed class TransactionsController(
     /// Lists the authenticated user's transactions, newest first.
     /// Supports accountId, categoryId, uncategorized, fromDate, toDate,
     /// minAmount, maxAmount, and search query parameters.
+    /// Repeat accountId or categoryId to select several, up to 50 of each.
     /// </summary>
-    /// <param name="filters">Optional filters to apply to the transaction list.</param>
+    /// <param name="filtersQuery">Optional filters, as sent in the query string.</param>
     /// <param name="sortBy">The field to sort by - amount, date, or description.</param>
     /// <param name="sortOrder">The sort direction - asc or desc.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The user's transactions.</returns>
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<TransactionResponse>>> List(
-        [FromQuery] TransactionFilters filters,
+        [FromQuery] TransactionFiltersQuery filtersQuery,
         [FromQuery] string? sortBy,
         [FromQuery] string? sortOrder,
         CancellationToken cancellationToken)
@@ -45,10 +46,10 @@ public sealed class TransactionsController(
         }
 
         Guid currentUserId = userId!.Value;
-        BadRequestObjectResult? filterError = ValidateFilters(filters);
-        if (filterError is not null)
+        TransactionFilters filters = filtersQuery.ToFilters();
+        if (filters.Validate() is (string error, string errorCode))
         {
-            return filterError;
+            return BadRequest(new { error, errorCode });
         }
 
         BadRequestObjectResult? sortingError = ValidateSorting(sortBy, sortOrder);
@@ -350,54 +351,6 @@ public sealed class TransactionsController(
         await dbContext.SaveChangesAsync(cancellationToken);
 
         return NoContent();
-    }
-
-    /// <summary>
-    /// Validates combinations and limits for transaction list filters.
-    /// </summary>
-    private static BadRequestObjectResult? ValidateFilters(TransactionFilters filters)
-    {
-        if (filters.FromDate is not null
-            && filters.ToDate is not null
-            && filters.FromDate > filters.ToDate)
-        {
-            return new BadRequestObjectResult(new
-            {
-                error = "The fromDate must be on or before the toDate.",
-                errorCode = "invalid_date_range"
-            });
-        }
-
-        if (filters.MinAmount is not null
-            && filters.MaxAmount is not null
-            && filters.MinAmount > filters.MaxAmount)
-        {
-            return new BadRequestObjectResult(new
-            {
-                error = "The minAmount must be less than or equal to the maxAmount.",
-                errorCode = "invalid_amount_range"
-            });
-        }
-
-        if (filters.Uncategorized && filters.CategoryId is not null)
-        {
-            return new BadRequestObjectResult(new
-            {
-                error = "Category and uncategorized filters cannot be used together.",
-                errorCode = "conflicting_category_filters"
-            });
-        }
-
-        if (filters.Search?.Trim().Length > 100)
-        {
-            return new BadRequestObjectResult(new
-            {
-                error = "The search filter must be 100 characters or less.",
-                errorCode = "search_too_long"
-            });
-        }
-
-        return null;
     }
 
     /// <summary>
