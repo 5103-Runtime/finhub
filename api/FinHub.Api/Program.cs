@@ -3,6 +3,7 @@ using FinHub.Api.Data;
 using FinHub.Api.Statements;
 using FinHub.Api.Statements.Csv;
 using FinHub.Api.Services;
+using FinHub.Api.Services.Reports;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -40,6 +41,7 @@ builder.Services.AddScoped<ICategorizationRuleService, CategorizationRuleService
 builder.Services.AddSingleton(new StatementMappingCatalog()); // Built now so a bad mapping file fails startup.
 builder.Services.AddSingleton<IStatementParser, CsvStatementParser>();
 builder.Services.AddScoped<IInsightService, InsightService>();
+builder.Services.AddScoped<IReportService, ReportService>();
 
 // The production values live in appsettings.json; override per environment with RateLimiting__Auth__PermitLimit, RateLimiting__Auth__WindowSeconds,
 // RateLimiting__GuestPreview__PermitLimit, and RateLimiting__GuestPreview__WindowSeconds.
