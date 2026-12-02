@@ -62,7 +62,12 @@ export default function ProtectedRoute({
     !session?.requiresProfileSetup &&
     location.pathname === "/setup-profile"
   ) {
-    return <Navigate to="/overview" replace />;
+    return (
+      <Navigate
+        to={session?.role === "administrator" ? "/admin/users" : "/overview"}
+        replace
+      />
+    );
   }
 
   return <Outlet />;

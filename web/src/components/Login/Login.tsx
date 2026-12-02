@@ -13,7 +13,7 @@ import ArrowForwardRounded from "@mui/icons-material/ArrowForwardRounded";
 import LockRounded from "@mui/icons-material/LockRounded";
 import { useForm, type SubmitHandler } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ApiError, login } from "@app/services/authApi";
+import { ApiError, getSession, login } from "@app/services/authApi";
 import {
   Form,
   FormAlert,
@@ -38,7 +38,13 @@ export default function Login() {
     setServerError("");
     try {
       const response = await login(data);
-      navigate(response.requiresProfileSetup ? "/setup-profile" : "/overview");
+      if (response.requiresProfileSetup) {
+        navigate("/setup-profile");
+        return;
+      }
+
+      const session = await getSession();
+      navigate(session.role === "administrator" ? "/admin/users" : "/overview");
     } catch (err) {
       if (err instanceof ApiError) {
         console.error("Login failed:", {
