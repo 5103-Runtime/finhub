@@ -111,6 +111,7 @@ body {
 .auth-card,
 .accounts-welcome,
 .accounts-shell > main > *,
+.admin-users-shell > main > *,
 .overview-welcome,
 .overview-shell > main > *,
 .insights-header,
@@ -120,7 +121,8 @@ body {
 .insight-preferences-section,
 .profile-shell > .profile-card,
 .profile-shell > .password-card,
-.profile-shell > .site-footer {
+.profile-shell > .site-footer,
+.admin-users-shell > .site-footer {
   opacity: 0;
   animation: page-enter-up 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
@@ -133,6 +135,7 @@ body {
 .home-hero,
 .auth-card,
 .accounts-welcome,
+.admin-users-heading,
 .overview-welcome,
 .insights-header,
 .profile-shell > .profile-card {
@@ -140,6 +143,7 @@ body {
 }
 
 .accounts-shell > main > *:nth-child(2),
+.admin-users-shell > main > *:nth-child(2),
 .overview-shell > main > *:nth-child(2),
 .insights-period,
 .profile-shell > .password-card {
@@ -147,13 +151,15 @@ body {
 }
 
 .accounts-shell > main > *:nth-child(3),
+.admin-users-shell > main > *:nth-child(3),
 .overview-shell > main > *:nth-child(3),
 .system-insights-section {
   animation-delay: 280ms;
 }
 
 .insights-chart-grid,
-.profile-shell > .site-footer {
+.profile-shell > .site-footer,
+.admin-users-shell > .site-footer {
   animation-delay: 360ms;
 }
 
@@ -175,6 +181,7 @@ body {
   .auth-card,
   .accounts-welcome,
   .accounts-shell > main > *,
+  .admin-users-shell > main > *,
   .overview-welcome,
   .overview-shell > main > *,
   .insights-header,
@@ -184,7 +191,8 @@ body {
   .insight-preferences-section,
   .profile-shell > .profile-card,
   .profile-shell > .password-card,
-  .profile-shell > .site-footer {
+  .profile-shell > .site-footer,
+  .admin-users-shell > .site-footer {
     opacity: 1;
     animation: none;
   }

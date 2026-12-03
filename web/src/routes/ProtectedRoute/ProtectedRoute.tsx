@@ -2,7 +2,13 @@ import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { getSession } from "@app/services/authApi";
 
-export default function ProtectedRoute() {
+interface ProtectedRouteProps {
+  requireAdministrator?: boolean;
+}
+
+export default function ProtectedRoute({
+  requireAdministrator = false,
+}: ProtectedRouteProps) {
   const [session, setSession] = useState<Awaited<
     ReturnType<typeof getSession>
   > | null>(null);
@@ -44,6 +50,10 @@ export default function ProtectedRoute() {
     return <Navigate to="/login" replace />;
   }
 
+  if (requireAdministrator && session?.role !== "administrator") {
+    return <Navigate to="/overview" replace />;
+  }
+
   if (session?.requiresProfileSetup && location.pathname !== "/setup-profile") {
     return <Navigate to="/setup-profile" replace />;
   }
@@ -52,7 +62,12 @@ export default function ProtectedRoute() {
     !session?.requiresProfileSetup &&
     location.pathname === "/setup-profile"
   ) {
-    return <Navigate to="/overview" replace />;
+    return (
+      <Navigate
+        to={session?.role === "administrator" ? "/admin/users" : "/overview"}
+        replace
+      />
+    );
   }
 
   return <Outlet />;

@@ -13,6 +13,7 @@ import PersonOutlineRounded from "@mui/icons-material/PersonOutlineRounded";
 import { useForm, type SubmitHandler } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ApiError } from "@app/services/apiClient";
+import { getSession } from "@app/services/authApi";
 import { useLogout } from "@app/hooks/useLogout";
 import { updateProfile } from "@app/services/profileApi";
 import {
@@ -52,13 +53,26 @@ export default function SetupProfile() {
         ...data,
         preferredName: data.preferredName || undefined,
       });
-      navigate("/overview", { replace: true });
     } catch (err) {
       console.error("Profile setup failed:", err);
       setServerError(
         err instanceof ApiError
           ? err.message
           : "Failed to save your profile details. Please try again.",
+      );
+      return;
+    }
+
+    try {
+      const session = await getSession();
+      navigate(
+        session.role === "administrator" ? "/admin/users" : "/overview",
+        { replace: true },
+      );
+    } catch (err) {
+      console.error("Unable to load session after profile setup:", err);
+      setServerError(
+        "Your profile was saved, but we couldn't load your account. Refresh to continue.",
       );
     }
   };
