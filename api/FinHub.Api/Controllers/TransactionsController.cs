@@ -1,5 +1,6 @@
 using FinHub.Api.Data;
 using FinHub.Api.DTOs.Transaction;
+using FinHub.Api.Extensions;
 using FinHub.Api.Models;
 using FinHub.Api.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -24,15 +25,16 @@ public sealed class TransactionsController(
     /// Lists the authenticated user's transactions, newest first.
     /// Supports accountId, categoryId, uncategorized, fromDate, toDate,
     /// minAmount, maxAmount, and search query parameters.
+    /// Repeat accountId or categoryId to select several, up to 50 of each.
     /// </summary>
-    /// <param name="filters">Optional filters to apply to the transaction list.</param>
+    /// <param name="filtersQuery">Optional filters, as sent in the query string.</param>
     /// <param name="sortBy">The field to sort by - amount, date, or description.</param>
     /// <param name="sortOrder">The sort direction - asc or desc.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The user's transactions.</returns>
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<TransactionResponse>>> List(
-        [FromQuery] TransactionFilters filters,
+        [FromQuery] TransactionFiltersQuery filtersQuery,
         [FromQuery] string? sortBy,
         [FromQuery] string? sortOrder,
         CancellationToken cancellationToken)
@@ -44,10 +46,10 @@ public sealed class TransactionsController(
         }
 
         Guid currentUserId = userId!.Value;
-        BadRequestObjectResult? filterError = ValidateFilters(filters);
-        if (filterError is not null)
+        TransactionFilters filters = filtersQuery.ToFilters();
+        if (filters.Validate() is (string error, string errorCode))
         {
-            return filterError;
+            return BadRequest(new { error, errorCode });
         }
 
         BadRequestObjectResult? sortingError = ValidateSorting(sortBy, sortOrder);
@@ -60,7 +62,7 @@ public sealed class TransactionsController(
             .AsNoTracking()
             .Where(transaction => OwnedAccountIds(currentUserId).Contains(transaction.AccountId));
 
-        query = ApplyFilters(query, filters);
+        query = query.ApplyFilters(filters);
         query = ApplySorting(query, sortBy, sortOrder);
 
         List<TransactionResponse> transactions = await query
@@ -352,54 +354,6 @@ public sealed class TransactionsController(
     }
 
     /// <summary>
-    /// Validates combinations and limits for transaction list filters.
-    /// </summary>
-    private static BadRequestObjectResult? ValidateFilters(TransactionFilters filters)
-    {
-        if (filters.FromDate is not null
-            && filters.ToDate is not null
-            && filters.FromDate > filters.ToDate)
-        {
-            return new BadRequestObjectResult(new
-            {
-                error = "The fromDate must be on or before the toDate.",
-                errorCode = "invalid_date_range"
-            });
-        }
-
-        if (filters.MinAmount is not null
-            && filters.MaxAmount is not null
-            && filters.MinAmount > filters.MaxAmount)
-        {
-            return new BadRequestObjectResult(new
-            {
-                error = "The minAmount must be less than or equal to the maxAmount.",
-                errorCode = "invalid_amount_range"
-            });
-        }
-
-        if (filters.Uncategorized && filters.CategoryId is not null)
-        {
-            return new BadRequestObjectResult(new
-            {
-                error = "Category and uncategorized filters cannot be used together.",
-                errorCode = "conflicting_category_filters"
-            });
-        }
-
-        if (filters.Search?.Trim().Length > 100)
-        {
-            return new BadRequestObjectResult(new
-            {
-                error = "The search filter must be 100 characters or less.",
-                errorCode = "search_too_long"
-            });
-        }
-
-        return null;
-    }
-
-    /// <summary>
     /// Validates the requested sorting field and direction.
     /// </summary>
     private static BadRequestObjectResult? ValidateSorting(
@@ -446,57 +400,6 @@ public sealed class TransactionsController(
         }
 
         return null;
-    }
-
-    /// <summary>
-    /// Applies user-supplied transaction filters to an ownership-scoped query.
-    /// </summary>
-    private static IQueryable<Transaction> ApplyFilters(
-        IQueryable<Transaction> query,
-        TransactionFilters filters)
-    {
-        if (filters.AccountId is not null)
-        {
-            query = query.Where(transaction => transaction.AccountId == filters.AccountId.Value);
-        }
-
-        if (filters.CategoryId is not null)
-        {
-            query = query.Where(transaction => transaction.CategoryId == filters.CategoryId.Value);
-        }
-        else if (filters.Uncategorized)
-        {
-            query = query.Where(transaction => transaction.CategoryId == null);
-        }
-
-        if (filters.FromDate is not null)
-        {
-            query = query.Where(transaction => transaction.TransactionDate >= filters.FromDate.Value);
-        }
-
-        if (filters.ToDate is not null)
-        {
-            query = query.Where(transaction => transaction.TransactionDate <= filters.ToDate.Value);
-        }
-
-        if (filters.MinAmount is not null)
-        {
-            query = query.Where(transaction => transaction.Amount >= filters.MinAmount.Value);
-        }
-
-        if (filters.MaxAmount is not null)
-        {
-            query = query.Where(transaction => transaction.Amount <= filters.MaxAmount.Value);
-        }
-
-        if (!string.IsNullOrWhiteSpace(filters.Search))
-        {
-            string pattern = $"%{EscapeLikePattern(filters.Search.Trim())}%";
-            query = query.Where(transaction =>
-                EF.Functions.ILike(transaction.Description, pattern, @"\"));
-        }
-
-        return query;
     }
 
     /// <summary>
@@ -553,12 +456,6 @@ public sealed class TransactionsController(
             _ => query
         };
     }
-
-    /// <summary>
-    /// Escapes PostgreSQL LIKE wildcards so search input is treated as literal text.
-    /// </summary>
-    private static string EscapeLikePattern(string value) =>
-        value.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
 
     /// <summary>
     /// Sets the transaction's editable fields, trimming the description.
