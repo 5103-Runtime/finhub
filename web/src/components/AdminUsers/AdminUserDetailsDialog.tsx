@@ -1,7 +1,6 @@
-import { Box, Button, Stack, TextField } from "@mui/material";
+import { Box, Button, Stack, Typography } from "@mui/material";
 import { DialogBase } from "@app/components/Dialog/DialogBase";
 import type { AdminUserResponse } from "@app/services/adminUsersApi";
-import "@app/components/Form/Form.css";
 import "./AdminUserDetailsDialog.css";
 
 interface AdminUserDetailsDialogProps {
@@ -71,25 +70,33 @@ export default function AdminUserDetailsDialog({
       }
     >
       {user ? (
-        <Box className="app-form admin-user-details-form">
+        <Box component="dl" className="admin-user-details">
           <Stack spacing={1.5}>
             {detailRows.map((row) => (
               <Box key={row[0].label} className="admin-user-details-row">
                 {row.map(({ label, value, fullWidth }) => (
-                  <TextField
+                  <Box
                     key={label}
-                    className={
-                      fullWidth ? "admin-user-details-full-width" : undefined
-                    }
-                    label={value ? label : undefined}
-                    placeholder={value ? undefined : label}
-                    value={value}
-                    fullWidth
-                    slotProps={{
-                      input: { readOnly: true },
-                      htmlInput: { "aria-label": label },
-                    }}
-                  />
+                    component="div"
+                    className={`admin-user-detail${
+                      fullWidth ? " full-width" : ""
+                    }`}
+                  >
+                    <Typography
+                      component="dt"
+                      className="admin-user-detail-label"
+                    >
+                      {label}
+                    </Typography>
+                    <Typography
+                      component="dd"
+                      className={`admin-user-detail-value${
+                        value ? "" : " empty"
+                      }`}
+                    >
+                      {value || "Not provided"}
+                    </Typography>
+                  </Box>
                 ))}
               </Box>
             ))}

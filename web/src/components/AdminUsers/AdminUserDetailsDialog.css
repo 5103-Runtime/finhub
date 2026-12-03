@@ -1,4 +1,5 @@
-.admin-user-details-form {
+.admin-user-details {
+  margin: 0;
   padding-bottom: 8px;
 }
 
@@ -8,8 +9,37 @@
   gap: 16px;
 }
 
-.admin-user-details-full-width {
+.admin-user-detail {
+  min-width: 0;
+  padding: 2px 0;
+}
+
+.admin-user-detail.full-width {
   grid-column: 1 / -1;
+}
+
+.admin-user-detail-label {
+  color: var(--color-bronze-hover);
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.07em;
+  line-height: 1.25 !important;
+  text-transform: uppercase;
+}
+
+.admin-user-detail-value {
+  margin: 5px 0 0 !important;
+  color: var(--color-ink);
+  font-size: 16px !important;
+  font-weight: 400 !important;
+  line-height: 1.4 !important;
+  overflow-wrap: anywhere;
+}
+
+.admin-user-detail-value.empty {
+  color: var(--color-slate);
+  font-weight: 400 !important;
+  font-style: italic;
 }
 
 @media (max-width: 480px) {
