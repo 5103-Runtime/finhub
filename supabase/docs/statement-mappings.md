@@ -2,7 +2,7 @@
 
 `public.statement_mappings` holds how each bank's CSV export maps onto ledger transactions. Mappings are shared by all users; the fields are described under [Statement import](../../api/docs/statement-import.md#mappings).
 
-The API does not read this table yet. It still loads the JSON files under `api/FinHub.Api/Statements/Csv/Mappings/` (FIN-84).
+The API reads this table on every statement upload and builds its mapping catalog from the rows. A row that breaks a rule the database does not enforce is left out and logged, and the other mappings still parse. If no row is usable, uploads fail with a server error.
 
 ## Design
 

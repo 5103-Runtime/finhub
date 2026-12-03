@@ -13,11 +13,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Remove="Statements\Csv\Mappings\*.json" />
-    <EmbeddedResource Include="Statements\Csv\Mappings\*.json" />
-  </ItemGroup>
-
-  <ItemGroup>
     <InternalsVisibleTo Include="FinHub.Api.Tests" />
   </ItemGroup>
 </Project>

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using FinHub.Api.Models;
+using FinHub.Api.Statements.Csv;
 
 namespace FinHub.Api.Data;
 
@@ -59,6 +60,11 @@ public sealed class FinHubDbContext(DbContextOptions<FinHubDbContext> options)
     /// Gets the categories and accounts users have excluded from insights.
     /// </summary>
     public DbSet<InsightMute> InsightMutes => Set<InsightMute>();
+
+    /// <summary>
+    /// Gets the bank statement mappings shared by all users.
+    /// </summary>
+    public DbSet<StatementMapping> StatementMappings => Set<StatementMapping>();
 
     /// <summary>
     /// Configures the model for the FinHub database context, including entity mappings and relationships.
@@ -231,6 +237,26 @@ public sealed class FinHubDbContext(DbContextOptions<FinHubDbContext> options)
             entity.HasIndex(mute => new { mute.UserId, mute.CategoryId }).IsUnique();
             entity.HasIndex(mute => new { mute.UserId, mute.AccountId }).IsUnique();
             entity.HasIndex(mute => mute.CategoryId);
+        });
+
+        modelBuilder.Entity<StatementMapping>(entity =>
+        {
+            entity.ToTable("statement_mappings", "public");
+            entity.HasKey(mapping => new { mapping.Bank, mapping.AccountType });
+            entity.Property(mapping => mapping.Bank).HasColumnName("bank");
+            entity.Property(mapping => mapping.AccountType).HasColumnName("account_type");
+            entity.Property(mapping => mapping.Match).HasColumnName("match");
+            entity.Property(mapping => mapping.AccountTypeColumn).HasColumnName("account_type_column");
+            entity.Property(mapping => mapping.AccountTypeValues).HasColumnName("account_type_values");
+            entity.Property(mapping => mapping.AccountColumn).HasColumnName("account_column");
+            entity.Property(mapping => mapping.DateColumn).HasColumnName("date_column");
+            entity.Property(mapping => mapping.DateFormat).HasColumnName("date_format");
+            entity.Property(mapping => mapping.DescriptionColumns).HasColumnName("description_columns");
+            entity.Property(mapping => mapping.AmountColumn).HasColumnName("amount_column");
+            entity.Property(mapping => mapping.Invert).HasColumnName("invert");
+            entity.Property(mapping => mapping.BalanceColumn).HasColumnName("balance_column");
+            entity.Property(mapping => mapping.StatusColumn).HasColumnName("status_column");
+            entity.Property(mapping => mapping.ImportStatuses).HasColumnName("import_statuses");
         });
     }
 }

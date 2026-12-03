@@ -1,4 +1,5 @@
 using System.Text;
+using FinHub.Api.Services.Statement;
 
 namespace FinHub.Api.Tests.Statements.Csv;
 
@@ -14,9 +15,9 @@ public sealed class CsvStatementParserTests
     private const string ScotiabankCreditHeader =
         "Filter,Date,Description,Sub-description,Status,Type of Transaction,Amount,Associated card number";
 
-    private static readonly StatementMappingCatalog Catalog = new();
+    private static readonly StatementMappingCatalog Catalog = new(SeededMappings.All);
 
-    private static readonly CsvStatementParser Parser = new(Catalog);
+    private static readonly CsvStatementParser Parser = new(new FixedStatementMappingService(Catalog));
 
     [TestMethod]
     [DataRow("rbc-chequing-statement.csv", "rbc", "chequing", 26, 0)]
@@ -180,7 +181,8 @@ public sealed class CsvStatementParserTests
     public void Parse_InvertsTheBalanceWithTheAmount()
     {
         StatementMapping mapping = Catalog.Mappings.Single(candidate => candidate.Name == "scotiabank/chequing");
-        CsvStatementParser parser = new(new StatementMappingCatalog([mapping with { Invert = true }]));
+        CsvStatementParser parser = new(
+            new FixedStatementMappingService(new StatementMappingCatalog([mapping with { Invert = true }])));
 
         ParsedTransaction transaction = parser
             .ParseAsync(ToStream($"{ScotiabankChequingHeader}\n,10/1/2026,x,,Debit,-5,100\n")).GetAwaiter().GetResult()
@@ -198,6 +200,7 @@ public sealed class CsvStatementParserTests
     [DataRow(RbcHeader + ",CAD$\nChequing,0,10/1/2026,,X,,1,,2\n", StatementFormatException.InvalidFile, DisplayName = "duplicate column")]
     [DataRow(ScotiabankCreditHeader + ",Balance\n,10/1/2026,x,,posted,Debit,5,***,100\n", StatementFormatException.UnknownFormat, DisplayName = "columns of two exports")]
     [DataRow("a,b,c\n", StatementFormatException.UnknownFormat, DisplayName = "unknown header, no rows")]
+    [DataRow(RbcHeader + "," + ScotiabankChequingHeader + "\n", StatementFormatException.UnknownFormat, DisplayName = "columns of two exports, no rows")]
     [DataRow("\n \n", StatementFormatException.InvalidFile, DisplayName = "blank lines only")]
     public void Parse_RejectsTheWholeFile(string text, string errorCode)
     {
@@ -205,6 +208,17 @@ public sealed class CsvStatementParserTests
 
         Assert.AreEqual(errorCode, exception.ErrorCode);
         Assert.IsNull(exception.Line);
+    }
+
+    [TestMethod]
+    public void Parse_RejectsAFileWithNoHeader_WithoutLoadingTheMappings()
+    {
+        CsvStatementParser parser = new(new UnreachableMappingService());
+
+        StatementFormatException exception = Assert.ThrowsExactly<StatementFormatException>(
+            () => parser.ParseAsync(ToStream("\n \n")).GetAwaiter().GetResult());
+
+        Assert.AreEqual(StatementFormatException.InvalidFile, exception.ErrorCode);
     }
 
     [TestMethod]
@@ -236,6 +250,34 @@ public sealed class CsvStatementParserTests
 
         Assert.AreEqual(StatementFormatException.UnknownFormat, exception.ErrorCode);
         StringAssert.Contains(exception.Message, "account type");
+    }
+
+    [TestMethod]
+    [DataRow(true, "Loan,0,10/1/2026,,X,,1,\n", DisplayName = "sorts first, unsupported account type")]
+    [DataRow(true, ",0,10/1/2026,,X,,1,\n", DisplayName = "sorts first, blank account type")]
+    [DataRow(true, "", DisplayName = "sorts first, no rows")]
+    [DataRow(false, "Loan,0,10/1/2026,,X,,1,\n", DisplayName = "sorts last, unsupported account type")]
+    [DataRow(false, ",0,10/1/2026,,X,,1,\n", DisplayName = "sorts last, blank account type")]
+    [DataRow(false, "", DisplayName = "sorts last, no rows")]
+    public void Parse_RejectsEveryFileOnTheHeader_WhenAnOverlappingMappingFitsIt(bool sortsFirst, string rows)
+    {
+        StatementMapping chequing = Catalog.Mappings.Single(candidate => candidate.Name == "rbc/chequing");
+        StatementMapping generic = chequing with
+        {
+            Bank = sortsFirst ? "a_bank" : "z_bank",
+            Match = ["Transaction Date", "Description 1", "CAD$"],
+            AccountTypeColumn = null,
+            AccountTypeValues = null,
+            AccountColumn = null,
+            DescriptionColumns = ["Description 1"],
+        };
+        StatementMapping[] mappings = sortsFirst ? [generic, .. Catalog.Mappings] : [.. Catalog.Mappings, generic];
+        CsvStatementParser parser = new(new FixedStatementMappingService(new StatementMappingCatalog(mappings)));
+
+        StatementFormatException exception = Assert.ThrowsExactly<StatementFormatException>(
+            () => parser.ParseAsync(ToStream($"{RbcHeader}\n{rows}")).GetAwaiter().GetResult());
+
+        Assert.AreEqual(StatementFormatException.UnknownFormat, exception.ErrorCode);
     }
 
     [TestMethod]
@@ -382,5 +424,11 @@ public sealed class CsvStatementParserTests
     {
         using FileStream file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fixtures", fileName));
         return Parser.ParseAsync(file).GetAwaiter().GetResult();
+    }
+
+    private sealed class UnreachableMappingService : IStatementMappingService
+    {
+        public Task<StatementMappingCatalog> GetCatalogAsync(CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("The mappings were loaded for a file with no header.");
     }
 }
