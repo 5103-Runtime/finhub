@@ -60,10 +60,11 @@ These endpoints are restricted to authenticated administrators with an applicati
 
 - `GET /api/admin/users` lists all application users. Optional `sortBy` values are `email`, `firstName`, `lastName`, `preferredName`, `role`, `createdAt`, and `updatedAt`; `sortOrder` accepts `asc` or `desc`.
 - `GET /api/admin/users/{id}` retrieves one application user.
+- `PATCH /api/admin/users/{id}` enables or disables one user's account. The body is `{ "isEnabled": true }` or `{ "isEnabled": false }`, and the response is the updated user.
 
 When both sorting parameters are omitted, the list is ordered by creation time, oldest first. A supplied `sortBy` defaults to descending order; `sortOrder` requires `sortBy`. Missing or unsupported sorting parameters return `400` with `errorCode: "missing_sort_field"`, `"invalid_sort_field"`, or `"invalid_sort_order"`.
 
-Responses include the user's email from Supabase Auth alongside their application profile. An unknown user ID returns `404` with `errorCode: "user_not_found"`.
+Responses include the user's email from Supabase Auth alongside their application profile. An unknown user ID returns `404` with `errorCode: "user_not_found"`. Each user includes `isEnabled`. Disabling an account sets the Supabase Auth ban on the user (`auth.users.banned_until`). Supabase Auth then refuses the sign-in with `errorCode: "user_banned"`, calls made with a session that already exists return `403` with `errorCode: "account_disabled"`, and `GET /api/auth/session` reports the user as signed out. An administrator cannot disable their own account; that returns `400` with `errorCode: "cannot_disable_own_account"`.
 
 ## Related Documentation
 
