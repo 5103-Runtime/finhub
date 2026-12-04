@@ -95,6 +95,17 @@ public sealed class StatementMappingCatalogTests
     }
 
     [TestMethod]
+    public void Constructor_RejectsRepeatedOrEmptyOptionalLists()
+    {
+        StatementMapping mapping = Catalog.Mappings.Single(candidate => candidate.Name == "scotiabank/chequing");
+
+        AssertLeftOut(mapping with { Match = [] });
+        AssertLeftOut(mapping with { Match = [.. mapping.Match, "Date"] });
+        AssertLeftOut(mapping with { AccountTypeColumn = "Date", AccountTypeValues = [] });
+        AssertLeftOut(mapping with { StatusColumn = "Status", ImportStatuses = [] });
+    }
+
+    [TestMethod]
     [DataRow(" Extra", DisplayName = "leading space")]
     [DataRow("Extra\u00A0", DisplayName = "trailing no-break space")]
     public void Constructor_RejectsWhitespaceAroundAListEntry(string entry)
