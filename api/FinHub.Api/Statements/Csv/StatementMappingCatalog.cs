@@ -1,7 +1,4 @@
 using System.Globalization;
-using System.Reflection;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace FinHub.Api.Statements.Csv;
 
@@ -10,50 +7,53 @@ namespace FinHub.Api.Statements.Csv;
 /// </summary>
 public sealed class StatementMappingCatalog
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
-    {
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        RespectNullableAnnotations = true,
-        AllowDuplicateProperties = false,
-    };
-
     /// <summary>
-    /// Initializes the catalog from the mapping files embedded in the assembly.
-    /// </summary>
-    public StatementMappingCatalog() : this(LoadEmbeddedMappings())
-    {
-        if (Mappings.Count == 0)
-        {
-            throw new InvalidOperationException("No statement mappings are embedded in the assembly.");
-        }
-    }
-
-    /// <summary>
-    /// Initializes the catalog from the given mappings. Internal so the container always picks the
-    /// embedded set; the tests reach this one through InternalsVisibleTo.
+    /// Initializes the catalog from the given mappings. A mapping that breaks a rule is left out and named in
+    /// <see cref="Problems"/>, so one bad mapping cannot stop the others from parsing.
     /// </summary>
     /// <param name="mappings">The mappings to select from.</param>
-    internal StatementMappingCatalog(IEnumerable<StatementMapping> mappings)
+    public StatementMappingCatalog(IEnumerable<StatementMapping> mappings)
     {
-        Mappings = [.. mappings];
-        foreach (StatementMapping mapping in Mappings)
-        {
-            Validate(mapping);
-        }
+        List<StatementMapping> usable = [];
+        List<string> problems = [];
 
-        for (int first = 0; first < Mappings.Count; first++)
+        foreach (StatementMapping mapping in mappings)
         {
-            for (int second = first + 1; second < Mappings.Count; second++)
+            if (Validate(mapping) is string problem)
             {
-                ValidateDistinct(Mappings[first], Mappings[second]);
+                problems.Add(problem);
+            }
+            else
+            {
+                usable.Add(mapping);
             }
         }
+
+        for (int first = 0; first < usable.Count; first++)
+        {
+            for (int second = first + 1; second < usable.Count; second++)
+            {
+                if (ValidateDistinct(usable[first], usable[second]) is string problem)
+                {
+                    problems.Add(problem);
+                }
+            }
+        }
+
+        Mappings = usable;
+        Problems = problems;
     }
 
     /// <summary>
-    /// Gets every mapping the catalog knows about.
+    /// Gets every mapping the catalog selects from.
     /// </summary>
     public IReadOnlyList<StatementMapping> Mappings { get; }
+
+    /// <summary>
+    /// Gets what is wrong with the mappings the catalog was given: one entry for each mapping left out, and one for
+    /// each pair that can both describe one file. Empty when every mapping is usable.
+    /// </summary>
+    public IReadOnlyList<string> Problems { get; }
 
     /// <summary>
     /// Finds the mapping whose header signature and account type describe a file.
@@ -61,10 +61,10 @@ public sealed class StatementMappingCatalog
     /// <param name="header">The file's header cells.</param>
     /// <param name="firstRow">The file's first data row, or null when it has none.</param>
     /// <returns>The matching mapping, or null when no mapping describes the file.</returns>
-    /// <exception cref="StatementFormatException">Thrown when more than one mapping matches, which happens when a file carries the columns of two exports at once.</exception>
+    /// <exception cref="StatementFormatException">Thrown when more than one mapping matches, which happens when a file carries the columns of two exports at once, or when the header fits mappings that do not all read the same account type column.</exception>
     public StatementMapping? Find(IReadOnlyList<string> header, IReadOnlyList<string>? firstRow)
     {
-        List<StatementMapping> matches = Mappings
+        List<StatementMapping> matches = Candidates(header)
             .Where(mapping => Matches(mapping, header, firstRow))
             .ToList();
 
@@ -72,8 +72,7 @@ public sealed class StatementMappingCatalog
         {
             0 => null,
             1 => matches[0],
-            _ => throw new StatementFormatException(
-                StatementFormatException.UnknownFormat, "The file's columns match more than one supported bank export."),
+            _ => throw MoreThanOneExport(),
         };
     }
 
@@ -84,60 +83,87 @@ public sealed class StatementMappingCatalog
     /// <param name="header">The file's header cells.</param>
     /// <param name="accountTypeColumn">The account type column of the first mapping whose signature is present, or null.</param>
     /// <returns>True when every match cell of at least one mapping is present.</returns>
+    /// <exception cref="StatementFormatException">Thrown when the header fits mappings that do not all read the same account type column.</exception>
     public bool MatchesHeader(IReadOnlyList<string> header, out string? accountTypeColumn)
     {
-        StatementMapping? match = Mappings.FirstOrDefault(mapping => SignaturePresent(mapping, header));
+        StatementMapping? match = Candidates(header).FirstOrDefault();
         accountTypeColumn = match?.AccountTypeColumn;
         return match is not null;
     }
 
     /// <summary>
-    /// Rejects a mapping that could never parse a file correctly, so a bad JSON file fails at startup, not on an upload.
+    /// Lists the mappings whose signature a header carries, and throws when they do not all read the same account
+    /// type column.
     /// </summary>
-    private static void Validate(StatementMapping mapping)
+    private List<StatementMapping> Candidates(IReadOnlyList<string> header)
+    {
+        List<StatementMapping> candidates = Mappings
+            .Where(mapping => SignaturePresent(mapping, header))
+            .ToList();
+
+        // A first row can only choose between mappings that read the same account type column.
+        if (candidates.Select(mapping => mapping.AccountTypeColumn).Distinct(StringComparer.Ordinal).Count() > 1)
+        {
+            throw MoreThanOneExport();
+        }
+
+        return candidates;
+    }
+
+    /// <summary>
+    /// Names the first rule a mapping breaks, or returns null. A mapping that breaks one could never parse a file correctly.
+    /// </summary>
+    private static string? Validate(StatementMapping mapping)
     {
         if (string.IsNullOrWhiteSpace(mapping.Bank) || string.IsNullOrWhiteSpace(mapping.AccountType))
         {
-            throw new InvalidOperationException($"Mapping {mapping.Name} has a blank bank or account type.");
+            return $"Mapping {mapping.Name} has a blank bank or account type.";
         }
 
         if (!RoundTrips(mapping.DateFormat))
         {
-            throw new InvalidOperationException($"Mapping {mapping.Name} has a date format that cannot read a full date: \"{mapping.DateFormat}\".");
+            return $"Mapping {mapping.Name} has a date format that cannot read a full date: \"{mapping.DateFormat}\".";
         }
 
         IEnumerable<string?>[] lists = [mapping.Match, mapping.DescriptionColumns, mapping.AccountTypeValues ?? [], mapping.ImportStatuses ?? []];
         if (lists.Any(list => list.Any(string.IsNullOrWhiteSpace)))
         {
-            throw new InvalidOperationException($"Mapping {mapping.Name} has a blank or null list entry.");
+            return $"Mapping {mapping.Name} has a blank or null list entry.";
+        }
+
+        // The parser trims header cells and values before comparing them, so a padded entry or format never matches.
+        if (mapping.DateFormat != mapping.DateFormat.Trim() || lists.Any(list => list.Any(entry => entry != entry!.Trim())))
+        {
+            return $"Mapping {mapping.Name} has whitespace at either end of a list entry or of its date format.";
         }
 
         string[] missing = [.. mapping.ReferencedColumns.Except(mapping.Match, StringComparer.Ordinal)];
         if (missing.Length > 0)
         {
-            throw new InvalidOperationException(
-                $"Mapping {mapping.Name} uses {string.Join(", ", missing)}, which its match list lacks.");
+            return $"Mapping {mapping.Name} uses {string.Join(", ", missing)}, which its match list lacks.";
         }
 
         if (mapping.DescriptionColumns.Count == 0)
         {
-            throw new InvalidOperationException($"Mapping {mapping.Name} lists no description columns.");
+            return $"Mapping {mapping.Name} lists no description columns.";
         }
 
         if ((mapping.AccountTypeColumn is not null) != (mapping.AccountTypeValues is { Count: > 0 }))
         {
-            throw new InvalidOperationException($"Mapping {mapping.Name} must set accountTypeColumn and accountTypeValues together.");
+            return $"Mapping {mapping.Name} must set account_type_column and account_type_values together.";
         }
 
         if ((mapping.StatusColumn is not null) != (mapping.ImportStatuses is { Count: > 0 }))
         {
-            throw new InvalidOperationException($"Mapping {mapping.Name} must set statusColumn and importStatuses together.");
+            return $"Mapping {mapping.Name} must set status_column and import_statuses together.";
         }
+
+        return null;
     }
 
     /// <summary>
-    /// Checks that a date format writes a date and reads it back whole, so a mapping typo fails at startup instead of
-    /// failing every row, or throwing, on upload.
+    /// Checks that a date format writes a date and reads it back whole, so a mapping typo is caught when the catalog
+    /// is built instead of failing every row, or throwing, on upload.
     /// </summary>
     private static bool RoundTrips(string format)
     {
@@ -155,21 +181,26 @@ public sealed class StatementMappingCatalog
     }
 
     /// <summary>
-    /// Rejects two mappings that could both describe one file: one match list inside the other, with no account
-    /// type values to tell them apart. Such a pair would turn every upload of that bank into an error.
+    /// Names two mappings that could both describe one file, or returns null: one match list inside the other, with
+    /// no account type values to tell them apart. Both stay in the catalog; a file they both describe is rejected.
     /// </summary>
-    private static void ValidateDistinct(StatementMapping mapping, StatementMapping other)
+    private static string? ValidateDistinct(StatementMapping mapping, StatementMapping other)
     {
         bool nested = SignaturePresent(mapping, other.Match) || SignaturePresent(other, mapping.Match);
         bool separable = mapping.AccountTypeColumn is not null
             && string.Equals(mapping.AccountTypeColumn, other.AccountTypeColumn, StringComparison.Ordinal)
-            && !mapping.AccountTypeValues!.Intersect(other.AccountTypeValues!, StringComparer.OrdinalIgnoreCase).Any();
+                && !mapping.AccountTypeValues!.Intersect(other.AccountTypeValues!, StringComparer.OrdinalIgnoreCase).Any();
 
-        if (nested && !separable)
-        {
-            throw new InvalidOperationException($"Mappings {mapping.Name} and {other.Name} can both describe one file.");
-        }
+        return nested && !separable
+            ? $"Mappings {mapping.Name} and {other.Name} can both describe one file."
+            : null;
     }
+
+    /// <summary>
+    /// Creates the error for a file that more than one mapping could describe.
+    /// </summary>
+    private static StatementFormatException MoreThanOneExport() =>
+        new(StatementFormatException.UnknownFormat, "The file's columns match more than one supported bank export.");
 
     /// <summary>
     /// Checks whether a mapping's header signature, and account type value when it has one, match a file.
@@ -218,43 +249,5 @@ public sealed class StatementMappingCatalog
         }
 
         return -1;
-    }
-
-    /// <summary>
-    /// Reads every mapping file embedded under Statements/Csv/Mappings, in name order.
-    /// </summary>
-    private static IEnumerable<StatementMapping> LoadEmbeddedMappings()
-    {
-        Assembly assembly = typeof(StatementMappingCatalog).Assembly;
-
-        foreach (string resourceName in assembly.GetManifestResourceNames().Order())
-        {
-            if (!resourceName.Contains(".Statements.Csv.Mappings.", StringComparison.Ordinal)
-                || !resourceName.EndsWith(".json", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            using Stream stream = assembly.GetManifestResourceStream(resourceName)
-                ?? throw new InvalidOperationException($"Embedded mapping {resourceName} could not be opened.");
-
-            yield return ReadMapping(stream, resourceName);
-        }
-    }
-
-    /// <summary>
-    /// Reads one mapping file. Unknown keys and missing fields are errors, so a typo cannot change how a bank parses.
-    /// </summary>
-    internal static StatementMapping ReadMapping(Stream json, string name)
-    {
-        try
-        {
-            return JsonSerializer.Deserialize<StatementMapping>(json, SerializerOptions)
-                ?? throw new InvalidOperationException($"Mapping {name} is empty.");
-        }
-        catch (JsonException exception)
-        {
-            throw new InvalidOperationException($"Mapping {name} is malformed: {exception.Message}", exception);
-        }
     }
 }

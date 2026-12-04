@@ -4,6 +4,7 @@ using FinHub.Api.Statements;
 using FinHub.Api.Statements.Csv;
 using FinHub.Api.Services;
 using FinHub.Api.Services.Reports;
+using FinHub.Api.Services.Statement;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -38,8 +39,8 @@ builder.Services.AddDbContext<FinHubDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("Supabase")));
 builder.Services.AddScoped<ICategorizationRuleService, CategorizationRuleService>();
 
-builder.Services.AddSingleton(new StatementMappingCatalog()); // Built now so a bad mapping file fails startup.
-builder.Services.AddSingleton<IStatementParser, CsvStatementParser>();
+builder.Services.AddScoped<IStatementMappingService, StatementMappingService>();
+builder.Services.AddScoped<IStatementParser, CsvStatementParser>();
 builder.Services.AddScoped<IInsightService, InsightService>();
 builder.Services.AddScoped<IReportService, ReportService>();
 

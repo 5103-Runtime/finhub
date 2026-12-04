@@ -1,12 +1,13 @@
 using System.Globalization;
+using FinHub.Api.Services.Statement;
 
 namespace FinHub.Api.Statements.Csv;
 
 /// <summary>
 /// Parses a bank's CSV export into candidate transactions, using the mapping that matches its header.
 /// </summary>
-/// <param name="catalog">The mappings to choose from.</param>
-public sealed class CsvStatementParser(StatementMappingCatalog catalog) : IStatementParser
+/// <param name="mappingService">The service that loads the mappings to choose from.</param>
+public sealed class CsvStatementParser(IStatementMappingService mappingService) : IStatementParser
 {
     /// <summary>
     /// The longest description the transactions table accepts.
@@ -48,6 +49,9 @@ public sealed class CsvStatementParser(StatementMappingCatalog catalog) : IState
         }
 
         List<string> header = rows[headerIndex].Cells.Select(cell => cell.Trim()).ToList();
+
+        // Loaded only once the file has a header, so an empty or malformed upload never reaches the database.
+        StatementMappingCatalog catalog = await mappingService.GetCatalogAsync(cancellationToken);
         if (!catalog.MatchesHeader(header, out string? discriminator))
         {
             throw new StatementFormatException(

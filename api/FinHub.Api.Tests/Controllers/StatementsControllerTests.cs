@@ -5,7 +5,11 @@ using System.Text.Json;
 using FinHub.Api.Controllers;
 using FinHub.Api.DTOs.Statement;
 using FinHub.Api.Models;
+using FinHub.Api.Services.Statement;
+using FinHub.Api.Tests.Statements.Csv;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace FinHub.Api.Tests.Controllers;
 
@@ -24,6 +28,7 @@ public sealed class StatementsControllerTests
             {
                 builder.UseSetting("RateLimiting:GuestPreview:PermitLimit", "1");
                 builder.UseSetting("RateLimiting:GuestPreview:WindowSeconds", "60");
+                builder.ConfigureTestServices(UseSeededMappings);
             });
         using HttpClient client = factory.CreateClient();
         using MultipartFormDataContent request = CreateGuestPreviewRequest();
@@ -57,6 +62,7 @@ public sealed class StatementsControllerTests
             {
                 builder.UseSetting("RateLimiting:GuestPreview:PermitLimit", "1");
                 builder.UseSetting("RateLimiting:GuestPreview:WindowSeconds", "60");
+                builder.ConfigureTestServices(UseSeededMappings);
             });
         using HttpClient client = factory.CreateClient();
         using MultipartFormDataContent unsupportedRequest = CreateGuestPreviewRequest("statement.txt");
@@ -119,6 +125,10 @@ public sealed class StatementsControllerTests
         Assert.AreEqual(1, response.Transactions[0].StatementLine);
         Assert.AreEqual(20, response.Transactions[^1].StatementLine);
     }
+
+    private static void UseSeededMappings(IServiceCollection services) =>
+        services.AddScoped<IStatementMappingService>(
+            _ => new FixedStatementMappingService(new StatementMappingCatalog(SeededMappings.All)));
 
     private static MultipartFormDataContent CreateGuestPreviewRequest(
         string fileName = "rbc-chequing-statement.csv",

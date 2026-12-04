@@ -2,7 +2,7 @@ namespace FinHub.Api.Statements.Csv;
 
 /// <summary>
 /// Describes how one bank's CSV export maps onto ledger transactions.
-/// Mappings are data: supporting a new export is a JSON file under Statements/Csv/Mappings, not code.
+/// Mappings are data: supporting a new export is a row in public.statement_mappings, not code.
 /// </summary>
 public sealed record StatementMapping
 {

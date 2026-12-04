@@ -5,7 +5,7 @@ FinHub parses bank statements in the API, not the browser. The user uploads a CS
 ## Design
 
 - **Parsing is server-side.** One parser, one set of tests, and the duplicate check (FIN-42) runs in the same place as the data.
-- **Bank formats are data, not code.** Each export shape is a JSON mapping selected by its header. Supporting a new bank means adding a mapping and a sample file.
+- **Bank formats are data, not code.** Each export shape is a mapping, one row of `public.statement_mappings`, selected by its header. Supporting a new bank means adding a row and a sample file.
 - **Parsing and saving are separate.** Parsing returns candidates and writes nothing, so the review page (FIN-6) can edit them first; the confirmed lines are saved by a second request, all or nothing, under the same duplicate rule as the manual transaction endpoints (FIN-8, FIN-42).
 - **Sign convention is the ledger's.** Money in is positive regardless of how the bank writes it; `invert` in the mapping absorbs credit card exports that list charges as positive.
 - **CSV only before sprint 5.** The parser sits behind an interface that takes a file stream, so another format is a new implementation, not a change to the endpoint.
@@ -65,60 +65,31 @@ Savings exports share the chequing layout on both banks. RBC names the account t
 
 ## Mappings
 
-One JSON file per bank and account type, shipped inside the API. Adding a bank is a new file, not code. Mappings are checked when the API starts: unknown or duplicate keys, missing or null fields, a blank bank or account type, a date format that cannot read a full date, a column outside `match`, a blank or null list entry, an empty `descriptionColumns`, or two mappings whose match lists nest without an account type to tell them apart all fail, and the catalog test catches them in CI. A file whose columns satisfy two mappings at once is rejected as an unknown format.
+One row of [`public.statement_mappings`](../../supabase/docs/statement-mappings.md) per bank and account type. Adding a bank is a new row, not code. The API loads the rows on every upload, once the file has a header, and checks each mapping: a blank bank or account type, a date format that cannot read a full date, a blank or null list entry, whitespace at either end of a list entry or of the date format, a column outside `match`, an empty `description_columns`, or `account_type_column` and `account_type_values`, or `status_column` and `import_statuses`, not set together. A mapping that fails a check is left out and logged, and the others still parse. If none is usable, the upload fails with a server error. Two mappings whose match lists nest without an account type to tell them apart both stay and are logged; a file whose columns satisfy two mappings at once is rejected as an unknown format. A file whose header fits mappings that do not all read the same account type column is rejected too, whatever its first row says.
 
-| Field | Meaning |
+| Column | Meaning |
 |---|---|
 | `match` | Header cells that must all be present to select this mapping. |
-| `accountTypeColumn`, `accountTypeValues` | Optional. Distinguishes exports that share a header, such as RBC `Chequing`, `Savings`, `Visa`, and `MasterCard`. |
-| `accountColumn` | Optional. Column identifying the account a row belongs to. A file that mixes accounts is rejected. |
-| `dateColumn`, `dateFormat` | .NET format string, parsed with `InvariantCulture`. |
-| `descriptionColumns` | Joined with one space, trimmed, flattened to one line, capped at 500. |
-| `amountColumn` | Signed amount as the bank writes it. |
+| `account_type_column`, `account_type_values` | Optional. Distinguishes exports that share a header, such as RBC `Chequing`, `Savings`, `Visa`, and `MasterCard`. |
+| `account_column` | Optional. Column identifying the account a row belongs to. A file that mixes accounts is rejected. |
+| `date_column`, `date_format` | .NET format string, parsed with `InvariantCulture`. |
+| `description_columns` | Joined with one space, trimmed, flattened to one line, capped at 500. |
+| `amount_column` | Signed amount as the bank writes it. |
 | `invert` | Flip every sign. Set for credit card exports that list charges as positive. |
-| `balanceColumn` | Running balance column, or null. Follows the same sign convention as the amount after `invert`. |
-| `statusColumn`, `importStatuses` | Optional. Rows whose status is not listed are skipped, so Scotiabank credit imports `posted` and drops `pending`; a row with no status is rejected. |
+| `balance_column` | Running balance column, or null. Follows the same sign convention as the amount after `invert`. |
+| `status_column`, `import_statuses` | Optional. Rows whose status is not listed are skipped, so Scotiabank credit imports `posted` and drops `pending`; a row with no status is rejected. |
+
+The `_create_statement_mappings` migration inserts the five mappings below; their values are in [the migration](../../supabase/migrations/20261126230357_create_statement_mappings.sql).
 
 ### RBC
 
-```json
-{
-  "bank": "rbc", "accountType": "chequing",
-  "match": ["Account Type", "Account Number", "Transaction Date", "Cheque Number", "Description 1", "Description 2", "CAD$", "USD$"],
-  "accountTypeColumn": "Account Type", "accountTypeValues": ["Chequing"],
-  "accountColumn": "Account Number",
-  "dateColumn": "Transaction Date", "dateFormat": "M/d/yyyy",
-  "descriptionColumns": ["Description 1", "Description 2"],
-  "amountColumn": "CAD$", "invert": false, "balanceColumn": null
-}
-```
-
-Savings uses the same header with `accountTypeValues: ["Savings"]`. Credit uses it with `["Visa", "MasterCard"]` and keeps `invert: false`, since RBC already writes charges negative.
+Chequing, savings, and credit card share one header and are told apart by `account_type_column`, `Account Type`. Chequing has `account_type_values` of `Chequing`, savings of `Savings`, and credit card of `Visa` and `MasterCard`. Credit card keeps `invert` false, since RBC already writes charges negative.
 
 Export one account at a time; an RBC download holding several accounts is rejected.
 
 ### Scotiabank
 
-```json
-{
-  "bank": "scotiabank", "accountType": "chequing",
-  "match": ["Filter", "Date", "Description", "Sub-description", "Type of Transaction", "Amount", "Balance"],
-  "dateColumn": "Date", "dateFormat": "M/d/yyyy",
-  "descriptionColumns": ["Description", "Sub-description"],
-  "amountColumn": "Amount", "invert": false, "balanceColumn": "Balance"
-}
-```
-
-```json
-{
-  "bank": "scotiabank", "accountType": "credit_card",
-  "match": ["Filter", "Date", "Description", "Sub-description", "Status", "Type of Transaction", "Amount", "Associated card number"],
-  "dateColumn": "Date", "dateFormat": "M/d/yyyy",
-  "descriptionColumns": ["Description", "Sub-description"],
-  "amountColumn": "Amount", "invert": true, "balanceColumn": null,
-  "statusColumn": "Status", "importStatuses": ["posted"]
-}
-```
+Chequing and credit card have different headers, so neither mapping has an account type column. Chequing reads `Balance` as its `balance_column`. Credit card sets `invert`, and its `status_column`, `Status`, imports only `posted` rows.
 
 ## Errors
 
@@ -131,4 +102,4 @@ The parser stops at the first problem and reports a stable code; the parse endpo
 | `invalid_statement_row` | A row has a different number of cells than the header, its date, amount, or description is missing or malformed, or its account type, account number, or status cell is blank. | The row. |
 | `multiple_accounts` | A row belongs to a different account than the first row. | The row. |
 
-A row whose status is not blank but not in `importStatuses` is skipped and counted in `skippedRows`; it is not an error.
+A row whose status is not blank but not in `import_statuses` is skipped and counted in `skippedRows`; it is not an error.

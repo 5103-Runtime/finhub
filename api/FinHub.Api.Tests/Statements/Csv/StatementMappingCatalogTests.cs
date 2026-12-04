@@ -1,6 +1,3 @@
-using System.Text;
-using Microsoft.Extensions.DependencyInjection;
-
 namespace FinHub.Api.Tests.Statements.Csv;
 
 [TestClass]
@@ -12,14 +9,28 @@ public sealed class StatementMappingCatalogTests
     private static readonly string[] ScotiabankChequingHeader =
         ["Filter", "Date", "Description", "Sub-description", "Type of Transaction", "Amount", "Balance"];
 
-    private static readonly StatementMappingCatalog Catalog = new();
+    private static readonly StatementMappingCatalog Catalog = new(SeededMappings.All);
 
     [TestMethod]
-    public void Constructor_LoadsEveryEmbeddedMapping()
+    public void Constructor_KeepsEverySeededMapping()
     {
+        Assert.AreEqual(0, Catalog.Problems.Count);
         CollectionAssert.AreEquivalent(
             new[] { "rbc/chequing", "rbc/credit_card", "rbc/savings", "scotiabank/chequing", "scotiabank/credit_card" },
             Catalog.Mappings.Select(mapping => mapping.Name).ToArray());
+    }
+
+    [TestMethod]
+    public void Constructor_KeepsTheOtherMappings_WhenOneBreaksARule()
+    {
+        StatementMappingCatalog catalog = new(SeededMappings.All.Select(
+            mapping => mapping.Name == "scotiabank/chequing" ? mapping with { DateFormat = "M/d" } : mapping));
+
+        Assert.AreEqual(4, catalog.Mappings.Count);
+        Assert.AreEqual(1, catalog.Problems.Count);
+        StringAssert.Contains(catalog.Problems[0], "scotiabank/chequing");
+        Assert.IsNull(catalog.Find(ScotiabankChequingHeader, null));
+        Assert.AreEqual("rbc/chequing", catalog.Find(RbcHeader, ["Chequing", "0", "10/1/2026", "", "X", "", "1", ""])?.Name);
     }
 
     [TestMethod]
@@ -27,8 +38,7 @@ public sealed class StatementMappingCatalogTests
     {
         StatementMapping mapping = Catalog.Mappings.Single(candidate => candidate.Name == "scotiabank/chequing");
 
-        Assert.ThrowsExactly<InvalidOperationException>(
-            () => new StatementMappingCatalog([mapping with { DateColumn = "Nope" }]));
+        AssertLeftOut(mapping with { DateColumn = "Nope" });
     }
 
     [TestMethod]
@@ -36,8 +46,7 @@ public sealed class StatementMappingCatalogTests
     {
         StatementMapping mapping = Catalog.Mappings.Single(candidate => candidate.Name == "scotiabank/credit_card");
 
-        Assert.ThrowsExactly<InvalidOperationException>(
-            () => new StatementMappingCatalog([mapping with { ImportStatuses = null }]));
+        AssertLeftOut(mapping with { ImportStatuses = null });
     }
 
     [TestMethod]
@@ -45,8 +54,7 @@ public sealed class StatementMappingCatalogTests
     {
         StatementMapping mapping = Catalog.Mappings.Single(candidate => candidate.Name == "rbc/chequing");
 
-        Assert.ThrowsExactly<InvalidOperationException>(
-            () => new StatementMappingCatalog([mapping with { AccountTypeValues = null }]));
+        AssertLeftOut(mapping with { AccountTypeValues = null });
     }
 
     [TestMethod]
@@ -54,8 +62,7 @@ public sealed class StatementMappingCatalogTests
     {
         StatementMapping mapping = Catalog.Mappings.Single(candidate => candidate.Name == "scotiabank/chequing");
 
-        Assert.ThrowsExactly<InvalidOperationException>(
-            () => new StatementMappingCatalog([mapping with { DescriptionColumns = [] }]));
+        AssertLeftOut(mapping with { DescriptionColumns = [] });
     }
 
     [TestMethod]
@@ -66,8 +73,7 @@ public sealed class StatementMappingCatalogTests
     {
         StatementMapping mapping = Catalog.Mappings.Single(candidate => candidate.Name == "scotiabank/chequing");
 
-        Assert.ThrowsExactly<InvalidOperationException>(
-            () => new StatementMappingCatalog([mapping with { DateFormat = format }]));
+        AssertLeftOut(mapping with { DateFormat = format });
     }
 
     [TestMethod]
@@ -75,8 +81,8 @@ public sealed class StatementMappingCatalogTests
     {
         StatementMapping mapping = Catalog.Mappings.Single(candidate => candidate.Name == "scotiabank/chequing");
 
-        Assert.ThrowsExactly<InvalidOperationException>(() => new StatementMappingCatalog([mapping with { Bank = " " }]));
-        Assert.ThrowsExactly<InvalidOperationException>(() => new StatementMappingCatalog([mapping with { AccountType = "" }]));
+        AssertLeftOut(mapping with { Bank = " " });
+        AssertLeftOut(mapping with { AccountType = "" });
     }
 
     [TestMethod]
@@ -84,40 +90,28 @@ public sealed class StatementMappingCatalogTests
     {
         StatementMapping mapping = Catalog.Mappings.Single(candidate => candidate.Name == "scotiabank/chequing");
 
-        Assert.ThrowsExactly<InvalidOperationException>(
-            () => new StatementMappingCatalog([mapping with { DescriptionColumns = [null!] }]));
-        Assert.ThrowsExactly<InvalidOperationException>(
-            () => new StatementMappingCatalog([mapping with { Match = [.. mapping.Match, " "] }]));
+        AssertLeftOut(mapping with { DescriptionColumns = [null!] });
+        AssertLeftOut(mapping with { Match = [.. mapping.Match, " "] });
     }
 
     [TestMethod]
-    [DataRow("\"dateFormat\": \"M/d/yyyy\", \"invert\": false, \"inverted\": true", DisplayName = "unknown key")]
-    [DataRow("\"dateFormat\": \"M/d/yyyy\", \"invert\": false, \"invert\": true", DisplayName = "duplicate key")]
-    [DataRow("\"dateFormat\": \"M/d/yyyy\"", DisplayName = "missing invert")]
-    [DataRow("\"dateFormat\": null, \"invert\": false", DisplayName = "null required field")]
-    public void ReadMapping_RejectsAMalformedFile(string tail)
+    [DataRow(" Extra", DisplayName = "leading space")]
+    [DataRow("Extra\u00A0", DisplayName = "trailing no-break space")]
+    public void Constructor_RejectsWhitespaceAroundAListEntry(string entry)
     {
-        string json = $$"""
-            { "bank": "x", "accountType": "chequing", "match": ["A"], "dateColumn": "A",
-              "descriptionColumns": ["A"], "amountColumn": "A", {{tail}} }
-            """;
-        using MemoryStream stream = new(Encoding.UTF8.GetBytes(json));
+        StatementMapping mapping = Catalog.Mappings.Single(candidate => candidate.Name == "scotiabank/chequing");
 
-        InvalidOperationException exception = Assert.ThrowsExactly<InvalidOperationException>(
-            () => StatementMappingCatalog.ReadMapping(stream, "broken.json"));
-
-        StringAssert.Contains(exception.Message, "broken.json");
+        AssertLeftOut(mapping with { Match = [.. mapping.Match, entry] });
     }
 
     [TestMethod]
-    public void ReadMapping_RejectsANullDocument()
+    [DataRow(" M/d/yyyy", DisplayName = "leading space")]
+    [DataRow("M/d/yyyy\u00A0", DisplayName = "trailing no-break space")]
+    public void Constructor_RejectsWhitespaceAroundTheDateFormat(string format)
     {
-        using MemoryStream stream = new(Encoding.UTF8.GetBytes("null"));
+        StatementMapping mapping = Catalog.Mappings.Single(candidate => candidate.Name == "scotiabank/chequing");
 
-        InvalidOperationException exception = Assert.ThrowsExactly<InvalidOperationException>(
-            () => StatementMappingCatalog.ReadMapping(stream, "empty.json"));
-
-        StringAssert.Contains(exception.Message, "empty.json");
+        AssertLeftOut(mapping with { DateFormat = format });
     }
 
     [TestMethod]
@@ -152,6 +146,13 @@ public sealed class StatementMappingCatalogTests
     }
 
     [TestMethod]
+    public void MatchesHeader_RejectsAHeaderThatFitsMappingsReadingDifferentColumns()
+    {
+        Assert.ThrowsExactly<StatementFormatException>(
+            () => Catalog.MatchesHeader([.. RbcHeader, .. ScotiabankChequingHeader], out _));
+    }
+
+    [TestMethod]
     public void Find_MatchesOnTheHeaderAlone_AndIgnoresExtraColumns()
     {
         Assert.AreEqual("scotiabank/chequing", Catalog.Find([.. ScotiabankChequingHeader, "Extra"], null)?.Name);
@@ -164,7 +165,7 @@ public sealed class StatementMappingCatalogTests
     }
 
     [TestMethod]
-    public void Constructor_RejectsTwoMappingsThatCanDescribeOneFile()
+    public void Constructor_ReportsTwoMappingsThatCanDescribeOneFile()
     {
         StatementMapping mapping = Catalog.Mappings.Single(candidate => candidate.Name == "scotiabank/chequing");
         StatementMapping generic = mapping with
@@ -175,17 +176,80 @@ public sealed class StatementMappingCatalogTests
             BalanceColumn = null,
         };
 
-        Assert.ThrowsExactly<InvalidOperationException>(() => new StatementMappingCatalog([mapping, mapping with { Bank = "other" }]));
-        Assert.ThrowsExactly<InvalidOperationException>(() => new StatementMappingCatalog([mapping, generic]));
+        AssertReportedAsAPair(mapping, mapping with { Bank = "other" });
+        AssertReportedAsAPair(mapping, generic);
     }
 
     [TestMethod]
-    public void Constructor_RejectsNestedMappings_WhoseAccountTypeColumnsDiffer()
+    public void Constructor_ReportsNestedMappings_WhoseAccountTypeColumnsDiffer()
     {
         StatementMapping mapping = Catalog.Mappings.Single(candidate => candidate.Name == "rbc/chequing");
         StatementMapping other = mapping with { Bank = "other", AccountTypeColumn = "Cheque Number", AccountTypeValues = ["x"] };
 
-        Assert.ThrowsExactly<InvalidOperationException>(() => new StatementMappingCatalog([mapping, other]));
+        AssertReportedAsAPair(mapping, other);
+    }
+
+    [TestMethod]
+    public void Find_RejectsOnlyTheFileBothMappingsOfAReportedPairDescribe()
+    {
+        StatementMapping mapping = Catalog.Mappings.Single(candidate => candidate.Name == "scotiabank/chequing");
+        StatementMapping generic = mapping with
+        {
+            Bank = "other",
+            Match = ["Date", "Description", "Amount"],
+            DescriptionColumns = ["Description"],
+            BalanceColumn = null,
+        };
+        StatementMappingCatalog catalog = new([mapping, generic]);
+
+        Assert.AreEqual("other/chequing", catalog.Find(["Date", "Description", "Amount"], null)?.Name);
+        Assert.ThrowsExactly<StatementFormatException>(() => catalog.Find(ScotiabankChequingHeader, null));
+    }
+
+    [TestMethod]
+    public void Find_RejectsEveryFileOnTheSharedHeader_WhenAReportedPairReadsDifferentColumns()
+    {
+        StatementMapping chequing = Catalog.Mappings.Single(candidate => candidate.Name == "rbc/chequing");
+        StatementMapping generic = chequing with
+        {
+            Bank = "other",
+            Match = ["Transaction Date", "Description 1", "CAD$"],
+            AccountTypeColumn = null,
+            AccountTypeValues = null,
+            AccountColumn = null,
+            DescriptionColumns = ["Description 1"],
+        };
+        StatementMappingCatalog catalog = new([generic, chequing]);
+
+        Assert.AreEqual(1, catalog.Problems.Count);
+        Assert.AreEqual("other/chequing", catalog.Find(["Transaction Date", "Description 1", "CAD$"], null)?.Name);
+        Assert.ThrowsExactly<StatementFormatException>(
+            () => catalog.Find(RbcHeader, ["Loan", "0", "10/1/2026", "", "X", "", "1", ""]));
+    }
+
+    [TestMethod]
+    public void Find_LetsTheFirstRowDecide_WhenAReportedPairReadsTheSameColumn()
+    {
+        StatementMapping chequing = Catalog.Mappings.Single(candidate => candidate.Name == "rbc/chequing");
+        StatementMapping credit = Catalog.Mappings.Single(candidate => candidate.Name == "rbc/credit_card");
+        StatementMapping visa = credit with { Bank = "other", AccountTypeValues = ["Visa"] };
+        StatementMappingCatalog catalog = new([chequing, credit, visa]);
+
+        string[] FirstRow(string accountType) => [accountType, "0", "10/1/2026", "", "X", "", "1", ""];
+
+        Assert.AreEqual(1, catalog.Problems.Count);
+        Assert.AreEqual("rbc/chequing", catalog.Find(RbcHeader, FirstRow("Chequing"))?.Name);
+        Assert.AreEqual("rbc/credit_card", catalog.Find(RbcHeader, FirstRow("MasterCard"))?.Name);
+        Assert.ThrowsExactly<StatementFormatException>(() => catalog.Find(RbcHeader, FirstRow("Visa")));
+    }
+
+    [TestMethod]
+    public void Find_RejectsAHeaderThatFitsMappingsReadingDifferentColumns()
+    {
+        string[] header = [.. RbcHeader, .. ScotiabankChequingHeader];
+
+        Assert.AreEqual(0, Catalog.Problems.Count);
+        Assert.ThrowsExactly<StatementFormatException>(() => Catalog.Find(header, ["Loan", "0", "10/1/2026", "", "X", "", "1", ""]));
     }
 
     [TestMethod]
@@ -197,13 +261,19 @@ public sealed class StatementMappingCatalogTests
         Assert.AreEqual(StatementFormatException.UnknownFormat, exception.ErrorCode);
     }
 
-    [TestMethod]
-    public void Container_BuildsTheCatalogFromTheEmbeddedMappings()
+    private static void AssertLeftOut(StatementMapping mapping)
     {
-        using ServiceProvider provider = new ServiceCollection()
-            .AddSingleton<StatementMappingCatalog>()
-            .BuildServiceProvider();
+        StatementMappingCatalog catalog = new([mapping]);
 
-        Assert.AreEqual(5, provider.GetRequiredService<StatementMappingCatalog>().Mappings.Count);
+        Assert.AreEqual(0, catalog.Mappings.Count);
+        Assert.AreEqual(1, catalog.Problems.Count);
+    }
+
+    private static void AssertReportedAsAPair(StatementMapping mapping, StatementMapping other)
+    {
+        StatementMappingCatalog catalog = new([mapping, other]);
+
+        Assert.AreEqual(2, catalog.Mappings.Count);
+        Assert.AreEqual(1, catalog.Problems.Count);
     }
 }
