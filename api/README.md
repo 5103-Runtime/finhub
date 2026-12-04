@@ -65,6 +65,17 @@ When both sorting parameters are omitted, the list is ordered by creation time, 
 
 Responses include the user's email from Supabase Auth alongside their application profile. An unknown user ID returns `404` with `errorCode: "user_not_found"`.
 
+### Statement mappings
+
+- `GET /api/admin/statement-mappings` lists all mappings ordered by bank and account type.
+- `POST /api/admin/statement-mappings` creates a mapping.
+- `PUT /api/admin/statement-mappings/{bank}/{accountType}` replaces an existing mapping identified by its bank and account type.
+- `DELETE /api/admin/statement-mappings/{bank}/{accountType}` deletes a mapping.
+
+Create and update requests reject catalog validation problems with `400` and `errorCode: "invalid_mapping"`. Duplicate bank/account-type keys return `409` with `errorCode: "mapping_conflict"`; an unknown update or delete target returns `404` with `errorCode: "statement_mapping_not_found"`.
+
+When a relational write conflicts with another concurrent mapping change, the API returns `409` with `errorCode: "statement_mapping_write_conflict"` and asks the caller to retry.
+
 ## Related Documentation
 
 See the [root README](../README.md) to run it.

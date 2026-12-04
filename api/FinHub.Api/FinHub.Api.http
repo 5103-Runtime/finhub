@@ -6,6 +6,8 @@
 @destinationAccountId =
 @firstRuleId =
 @secondRuleId =
+@mappingBank = rbc
+@mappingAccountType = chequing
 
 # Authenticated requests rely on the HttpOnly cookie set by login, so run the login request first in the same client session.
 
@@ -99,6 +101,59 @@ DELETE {{FinHub.Api_HostAddress}}/api/categories/{{categoryId}}
 
 GET {{FinHub.Api_HostAddress}}/api/categorization-rules
 Accept: application/json
+
+###
+
+GET {{FinHub.Api_HostAddress}}/api/admin/statement-mappings
+Accept: application/json
+
+###
+
+POST {{FinHub.Api_HostAddress}}/api/admin/statement-mappings
+Content-Type: application/json
+
+{
+  "bank": "example",
+  "accountType": "chequing",
+  "match": ["Date", "Description", "Amount"],
+  "accountTypeColumn": null,
+  "accountTypeValues": null,
+  "accountColumn": null,
+  "dateColumn": "Date",
+  "dateFormat": "M/d/yyyy",
+  "descriptionColumns": ["Description"],
+  "amountColumn": "Amount",
+  "invert": false,
+  "balanceColumn": null,
+  "statusColumn": null,
+  "importStatuses": null
+}
+
+###
+
+PUT {{FinHub.Api_HostAddress}}/api/admin/statement-mappings/{{mappingBank}}/{{mappingAccountType}}
+Content-Type: application/json
+
+{
+  "bank": "rbc",
+  "accountType": "chequing",
+  "match": ["Account Type", "Account Number", "Transaction Date", "Cheque Number", "Description 1", "Description 2", "CAD$", "USD$"],
+  "accountTypeColumn": "Account Type",
+  "accountTypeValues": ["Chequing"],
+  "accountColumn": "Account Number",
+  "dateColumn": "Transaction Date",
+  "dateFormat": "M/d/yyyy",
+  "descriptionColumns": ["Description 1", "Description 2"],
+  "amountColumn": "CAD$",
+  "invert": false,
+  "balanceColumn": null,
+  "statusColumn": null,
+  "importStatuses": null
+}
+
+###
+
+DELETE {{FinHub.Api_HostAddress}}/api/admin/statement-mappings/{{mappingBank}}/{{mappingAccountType}}
 
 ###
 
