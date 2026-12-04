@@ -325,6 +325,15 @@ public sealed class SupabaseAuthClient(
         {
             if (!response.IsSuccessStatusCode)
             {
+                if (response.StatusCode == HttpStatusCode.Forbidden)
+                {
+                    string errorContent = await response.Content.ReadAsStringAsync(cancellationToken);
+                    if (HandleErrorResponse(response, errorContent, "User lookup failed.").ErrorCode == "user_banned")
+                    {
+                        return SupabaseUserResult.Disabled();
+                    }
+                }
+
                 return response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
                     ? SupabaseUserResult.InvalidToken()
                     : SupabaseUserResult.ServiceUnavailable();
@@ -334,6 +343,12 @@ public sealed class SupabaseAuthClient(
             try
             {
                 SupabaseUser? user = JsonSerializer.Deserialize<SupabaseUser>(responseContent);
+
+                if (user?.BannedUntil > DateTimeOffset.UtcNow)
+                {
+                    return SupabaseUserResult.Disabled();
+                }
+
                 return user?.Id is not null && Guid.TryParse(user.Id, out Guid userId)
                     ? SupabaseUserResult.Authenticated(userId)
                     : SupabaseUserResult.ServiceUnavailable();
@@ -533,6 +548,12 @@ public sealed class SupabaseAuthClient(
         /// </summary>
         [JsonPropertyName("id")]
         public string? Id { get; init; }
+
+        /// <summary>
+        /// The time until which the user is banned. Supabase omits it when the user is not banned.
+        /// </summary>
+        [JsonPropertyName("banned_until")]
+        public DateTimeOffset? BannedUntil { get; init; }
     }
 
     /// <summary>
@@ -615,6 +636,12 @@ public sealed record SupabaseUserResult(
         new(null, SupabaseUserLookupStatus.InvalidToken);
 
     /// <summary>
+    /// Creates a result indicating that the user's account is disabled.
+    /// </summary>
+    public static SupabaseUserResult Disabled() =>
+        new(null, SupabaseUserLookupStatus.Disabled);
+
+    /// <summary>
     /// Creates a result indicating that Supabase could not be reached or returned an invalid response.
     /// </summary>
     public static SupabaseUserResult ServiceUnavailable() =>
@@ -635,6 +662,11 @@ public enum SupabaseUserLookupStatus
     /// Supabase rejected the access token.
     /// </summary>
     InvalidToken,
+
+    /// <summary>
+    /// Supabase recognized the user, but the account is disabled.
+    /// </summary>
+    Disabled,
 
     /// <summary>
     /// Supabase could not complete the lookup.
