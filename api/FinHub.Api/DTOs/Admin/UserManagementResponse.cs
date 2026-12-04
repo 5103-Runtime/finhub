@@ -10,6 +10,7 @@ namespace FinHub.Api.DTOs.Admin;
 /// <param name="PreferredName">The user's preferred name.</param>
 /// <param name="DateOfBirth">The user's date of birth.</param>
 /// <param name="Role">The application role: user or administrator.</param>
+/// <param name="IsEnabled">Whether the account may sign in and use the application.</param>
 /// <param name="CreatedAt">The date and time the user was created.</param>
 /// <param name="UpdatedAt">The date and time the user was last updated.</param>
 public sealed record UserManagementResponse(
@@ -20,5 +21,6 @@ public sealed record UserManagementResponse(
     string? PreferredName,
     DateOnly? DateOfBirth,
     string Role,
+    bool IsEnabled,
     DateTime CreatedAt,
     DateTime UpdatedAt);
