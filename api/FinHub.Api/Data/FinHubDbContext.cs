@@ -12,7 +12,7 @@ public sealed class FinHubDbContext(DbContextOptions<FinHubDbContext> options)
     : DbContext(options)
 {
     /// <summary>
-    /// Gets the read-only identity records owned by Supabase Auth.
+    /// Gets the identity records owned by Supabase Auth.
     /// </summary>
     public DbSet<AuthUser> AuthUsers => Set<AuthUser>();
 
@@ -78,6 +78,7 @@ public sealed class FinHubDbContext(DbContextOptions<FinHubDbContext> options)
             entity.HasKey(user => user.Id);
             entity.Property(user => user.Id).HasColumnName("id");
             entity.Property(user => user.Email).HasColumnName("email");
+            entity.Property(user => user.BannedUntil).HasColumnName("banned_until");
         });
 
         modelBuilder.Entity<Profile>(entity =>
