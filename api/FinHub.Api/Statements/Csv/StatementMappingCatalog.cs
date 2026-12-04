@@ -128,7 +128,7 @@ public sealed class StatementMappingCatalog
             return $"Mapping {mapping.Name} has a blank bank or account type.";
         }
 
-        if (!Regex.IsMatch(mapping.Bank, @"^[a-z0-9_]+$", RegexOptions.CultureInvariant))
+        if (!Regex.IsMatch(mapping.Bank, @"\A[a-z0-9_]+\z", RegexOptions.CultureInvariant))
         {
             return $"Mapping {mapping.Name} has a bank name that is not lowercase letters, digits, or underscores.";
         }

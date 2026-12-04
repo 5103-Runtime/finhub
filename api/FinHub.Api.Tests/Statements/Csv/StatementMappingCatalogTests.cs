@@ -77,11 +77,12 @@ public sealed class StatementMappingCatalogTests
     }
 
     [TestMethod]
-    public void Constructor_RejectsABlankBankOrAccountType()
+    public void Constructor_RejectsAnInvalidBankOrAccountType()
     {
         StatementMapping mapping = Catalog.Mappings.Single(candidate => candidate.Name == "scotiabank/chequing");
 
         AssertLeftOut(mapping with { Bank = " " });
+        AssertLeftOut(mapping with { Bank = "scotiabank\n" });
         AssertLeftOut(mapping with { AccountType = "" });
     }
 
