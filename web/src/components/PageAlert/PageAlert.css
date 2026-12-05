@@ -1,0 +1,61 @@
+.page-alert-toast {
+  position: fixed !important;
+  z-index: 1400 !important;
+  right: 28px !important;
+  bottom: auto !important;
+  left: auto !important;
+  width: min(390px, calc(100vw - 32px)) !important;
+}
+
+.page-alert-toast .page-alert {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: 12px !important;
+  box-shadow: 0 16px 40px var(--shadow-soft);
+}
+
+.page-alert-error {
+  border-color: var(--color-danger) !important;
+  background: var(--surface-danger) !important;
+  color: var(--color-danger-muted) !important;
+}
+
+.page-alert-error .MuiAlert-icon {
+  color: var(--color-danger) !important;
+}
+
+.page-alert-success {
+  border-color: var(--color-success) !important;
+  background: var(--surface-success) !important;
+  color: var(--color-success) !important;
+}
+
+.page-alert-success .MuiAlert-icon {
+  color: var(--color-success) !important;
+}
+
+.page-alert .MuiAlert-message {
+  font-size: 13px !important;
+  font-weight: 600 !important;
+}
+
+.page-alert .MuiAlert-action {
+  align-self: center;
+  align-items: center;
+  padding-top: 0;
+}
+
+.page-alert-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+@media (max-width: 480px) {
+  .page-alert-toast {
+    right: 12px !important;
+    left: 12px !important;
+    width: auto !important;
+  }
+}

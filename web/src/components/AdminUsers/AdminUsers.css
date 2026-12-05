@@ -41,16 +41,6 @@
   line-height: 1 !important;
 }
 
-.admin-users-error {
-  margin-bottom: 18px;
-  align-items: center;
-  border-color: var(--color-danger) !important;
-  border-radius: 10px !important;
-  background: var(--surface-danger) !important;
-  color: var(--color-danger-muted) !important;
-  font-size: 13px !important;
-}
-
 .admin-users-card {
   overflow: hidden;
   border: 1px solid var(--border-subtle) !important;

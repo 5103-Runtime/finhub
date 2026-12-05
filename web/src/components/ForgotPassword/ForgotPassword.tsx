@@ -20,6 +20,7 @@ import {
   SubmitButton,
   TextFormField,
 } from "@app/components/Form";
+import { PageAlert } from "@app/components/PageAlert/PageAlert";
 import {
   emailFormSchema,
   type EmailFormData,
@@ -29,6 +30,7 @@ import "@app/components/Login/Login.css";
 export default function ForgotPassword() {
   const [serverError, setServerError] = useState("");
   const [submittedEmail, setSubmittedEmail] = useState<string | null>(null);
+  const [successAlertDismissed, setSuccessAlertDismissed] = useState(false);
 
   const form = useForm<EmailFormData>({
     resolver: zodResolver(emailFormSchema),
@@ -40,6 +42,7 @@ export default function ForgotPassword() {
     setServerError("");
     try {
       await requestPasswordReset({ email: data.email });
+      setSuccessAlertDismissed(false);
       setSubmittedEmail(data.email);
     } catch (err) {
       setServerError(
@@ -81,10 +84,15 @@ export default function ForgotPassword() {
 
           {submittedEmail ? (
             <Stack spacing={2.25}>
-              <FormAlert severity="success">
-                If an account exists for {submittedEmail}, we've sent a link to
-                reset your password. Check your inbox.
-              </FormAlert>
+              {!successAlertDismissed ? (
+                <PageAlert
+                  severity="success"
+                  onClose={() => setSuccessAlertDismissed(true)}
+                >
+                  If an account exists for {submittedEmail}, we've sent a link
+                  to reset your password. Check your inbox.
+                </PageAlert>
+              ) : null}
               <Button
                 component={Link}
                 to="/login"

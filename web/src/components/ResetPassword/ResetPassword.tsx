@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  Alert,
   Box,
   Button,
   Container,
@@ -20,6 +19,8 @@ import VisibilityOff from "@mui/icons-material/VisibilityOff";
 import { useForm, type SubmitHandler } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ApiError, resetPassword } from "@app/services/authApi";
+import { FormAlert } from "@app/components/Form/FormAlert";
+import { PageAlert } from "@app/components/PageAlert/PageAlert";
 import z from "zod";
 import "@app/components/Login/Login.css";
 import { newPasswordSchema } from "@app/validators/passwordSchemas";
@@ -51,6 +52,7 @@ export default function ResetPassword() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [serverError, setServerError] = useState("");
   const [done, setDone] = useState(false);
+  const [isPageAlertDismissed, setIsPageAlertDismissed] = useState(false);
 
   // Remove the token from the address bar so it isn't kept in history.
   useEffect(() => {
@@ -97,9 +99,14 @@ export default function ResetPassword() {
   if (!accessToken) {
     content = (
       <Stack spacing={2.25}>
-        <Alert severity="error" variant="outlined" role="alert">
-          This reset link is invalid or has expired.
-        </Alert>
+        {!isPageAlertDismissed ? (
+          <PageAlert
+            severity="error"
+            onClose={() => setIsPageAlertDismissed(true)}
+          >
+            This reset link is invalid or has expired.
+          </PageAlert>
+        ) : null}
         <Button
           component={Link}
           to="/forgot-password"
@@ -113,16 +120,14 @@ export default function ResetPassword() {
   } else if (done) {
     content = (
       <Stack spacing={2.25}>
-        <Alert
-          className="auth-success"
-          severity="success"
-          variant="outlined"
-          role="status"
-        >
-          <Typography className="auth-success-message">
+        {!isPageAlertDismissed ? (
+          <PageAlert
+            severity="success"
+            onClose={() => setIsPageAlertDismissed(true)}
+          >
             Your password has been updated. You can now sign in.
-          </Typography>
-        </Alert>
+          </PageAlert>
+        ) : null}
         <Button
           component={Link}
           to="/login"
@@ -195,18 +200,7 @@ export default function ResetPassword() {
             },
           }}
         />
-        {serverError && (
-          <Alert
-            className="auth-error"
-            severity="error"
-            variant="outlined"
-            role="alert"
-          >
-            <Typography className="auth-error-message">
-              {serverError}
-            </Typography>
-          </Alert>
-        )}
+        {serverError && <FormAlert severity="error">{serverError}</FormAlert>}
         <Button
           type="submit"
           variant="contained"
@@ -243,7 +237,9 @@ export default function ResetPassword() {
             <Box className="lock-icon">
               <LockRounded />
             </Box>
-            <Typography className="auth-card-title" component="h2">Set a new password</Typography>
+            <Typography className="auth-card-title" component="h2">
+              Set a new password
+            </Typography>
           </Box>
           {content}
         </Paper>

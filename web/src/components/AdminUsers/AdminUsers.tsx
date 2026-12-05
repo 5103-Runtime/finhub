@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
-  Alert,
   Box,
   Button,
   Chip,
@@ -23,6 +22,7 @@ import SearchRounded from "@mui/icons-material/SearchRounded";
 import Footer from "@app/components/Footer";
 import Navbar from "@app/components/Navbar";
 import AdminUserDetailsDialog from "./AdminUserDetailsDialog";
+import { PageAlert } from "@app/components/PageAlert/PageAlert";
 import {
   getAdminUsers,
   type AdminUserResponse,
@@ -77,7 +77,6 @@ export default function AdminUsers() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { sortBy, sortOrder } = getAdminUserSort(searchParams);
   const [users, setUsers] = useState<AdminUserResponse[]>([]);
-  // TODO: Load and persist status through the admin enable/disable API.
   const [accountEnabledById, setAccountEnabledById] = useState<
     Record<string, boolean>
   >({});
@@ -89,6 +88,7 @@ export default function AdminUsers() {
   const [loading, setLoading] = useState(true);
   const [hasLoadedUsers, setHasLoadedUsers] = useState(false);
   const [error, setError] = useState("");
+  const [isLoadErrorDismissed, setIsLoadErrorDismissed] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
   const topScrollbarRef = useRef<HTMLDivElement>(null);
   const topScrollbarContentRef = useRef<HTMLDivElement>(null);
@@ -157,6 +157,7 @@ export default function AdminUsers() {
       })
       .catch((requestError: unknown) => {
         if (isCurrentRequest) {
+          setIsLoadErrorDismissed(false);
           console.error(
             "Unable to load administrator user list:",
             requestError,
@@ -231,10 +232,10 @@ export default function AdminUsers() {
             </Box>
           </Box>
 
-          {error ? (
-            <Alert
+          {error && !isLoadErrorDismissed ? (
+            <PageAlert
               severity="error"
-              className="admin-users-error"
+              onClose={() => setIsLoadErrorDismissed(true)}
               action={
                 <Button
                   color="inherit"
@@ -242,6 +243,7 @@ export default function AdminUsers() {
                   onClick={() => {
                     setLoading(!hasLoadedUsers);
                     setError("");
+                    setIsLoadErrorDismissed(false);
                     setReloadToken((token) => token + 1);
                   }}
                 >
@@ -250,7 +252,7 @@ export default function AdminUsers() {
               }
             >
               {error}
-            </Alert>
+            </PageAlert>
           ) : null}
 
           <Paper className="admin-users-card" elevation={0}>

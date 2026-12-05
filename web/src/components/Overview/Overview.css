@@ -190,13 +190,6 @@
   font-size: 13px !important;
 }
 
-.overview-accounts-error {
-  border-color: var(--color-danger) !important;
-  background: var(--surface-danger) !important;
-  color: var(--color-danger-muted) !important;
-  font-size: 13px !important;
-}
-
 .overview-accounts-empty {
   border: 1px solid var(--border-subtle) !important;
   border-radius: 16px !important;
