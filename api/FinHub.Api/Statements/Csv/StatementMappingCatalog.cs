@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace FinHub.Api.Statements.Csv;
 
@@ -7,6 +8,13 @@ namespace FinHub.Api.Statements.Csv;
 /// </summary>
 public sealed class StatementMappingCatalog
 {
+    /// <summary>
+    /// Validates one mapping using the catalog's rules.
+    /// </summary>
+    /// <param name="mapping">The mapping to validate.</param>
+    /// <returns>The first validation problem, or null when the mapping is usable.</returns>
+    public static string? ValidateMapping(StatementMapping mapping) => Validate(mapping);
+
     /// <summary>
     /// Initializes the catalog from the given mappings. A mapping that breaks a rule is left out and named in
     /// <see cref="Problems"/>, so one bad mapping cannot stop the others from parsing.
@@ -120,15 +128,71 @@ public sealed class StatementMappingCatalog
             return $"Mapping {mapping.Name} has a blank bank or account type.";
         }
 
+        if (!Regex.IsMatch(mapping.Bank, @"\A[a-z0-9_]+\z", RegexOptions.CultureInvariant))
+        {
+            return $"Mapping {mapping.Name} has a bank name that is not lowercase letters, digits, or underscores.";
+        }
+
+        if (mapping.AccountType is not ("chequing" or "savings" or "credit_card"))
+        {
+            return $"Mapping {mapping.Name} has an unsupported account type.";
+        }
+
+        if (string.IsNullOrWhiteSpace(mapping.DateColumn)
+            || string.IsNullOrWhiteSpace(mapping.DateFormat)
+            || string.IsNullOrWhiteSpace(mapping.AmountColumn))
+        {
+            return $"Mapping {mapping.Name} has a missing date, date format, or amount column.";
+        }
+
         if (!RoundTrips(mapping.DateFormat))
         {
             return $"Mapping {mapping.Name} has a date format that cannot read a full date: \"{mapping.DateFormat}\".";
+        }
+
+        if (mapping.Match is null || mapping.DescriptionColumns is null)
+        {
+            return $"Mapping {mapping.Name} has a missing required list.";
+        }
+
+        if (mapping.Match.Count == 0)
+        {
+            return $"Mapping {mapping.Name} has an empty match list.";
+        }
+
+        if (mapping.DescriptionColumns.Count == 0)
+        {
+            return $"Mapping {mapping.Name} lists no description columns.";
+        }
+
+        if (mapping.AccountTypeValues is { Count: 0 } || mapping.ImportStatuses is { Count: 0 })
+        {
+            return $"Mapping {mapping.Name} has an empty optional list.";
+        }
+
+        if ((mapping.AccountTypeColumn is not null) != (mapping.AccountTypeValues is { Count: > 0 }))
+        {
+            return $"Mapping {mapping.Name} must set account_type_column and account_type_values together.";
+        }
+
+        if ((mapping.StatusColumn is not null) != (mapping.ImportStatuses is { Count: > 0 }))
+        {
+            return $"Mapping {mapping.Name} must set status_column and import_statuses together.";
         }
 
         IEnumerable<string?>[] lists = [mapping.Match, mapping.DescriptionColumns, mapping.AccountTypeValues ?? [], mapping.ImportStatuses ?? []];
         if (lists.Any(list => list.Any(string.IsNullOrWhiteSpace)))
         {
             return $"Mapping {mapping.Name} has a blank or null list entry.";
+        }
+
+        if (lists.Any(list => list
+            .Where(entry => entry is not null)
+            .Select(entry => entry!)
+            .Distinct(StringComparer.Ordinal)
+            .Count() != list.Count()))
+        {
+            return $"Mapping {mapping.Name} has a repeated list entry.";
         }
 
         // The parser trims header cells and values before comparing them, so a padded entry or format never matches.
@@ -141,21 +205,6 @@ public sealed class StatementMappingCatalog
         if (missing.Length > 0)
         {
             return $"Mapping {mapping.Name} uses {string.Join(", ", missing)}, which its match list lacks.";
-        }
-
-        if (mapping.DescriptionColumns.Count == 0)
-        {
-            return $"Mapping {mapping.Name} lists no description columns.";
-        }
-
-        if ((mapping.AccountTypeColumn is not null) != (mapping.AccountTypeValues is { Count: > 0 }))
-        {
-            return $"Mapping {mapping.Name} must set account_type_column and account_type_values together.";
-        }
-
-        if ((mapping.StatusColumn is not null) != (mapping.ImportStatuses is { Count: > 0 }))
-        {
-            return $"Mapping {mapping.Name} must set status_column and import_statuses together.";
         }
 
         return null;

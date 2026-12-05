@@ -26,6 +26,8 @@ Deliberately left out:
 
 Row Level Security is enabled with no policies, so `anon` and `authenticated` can neither read nor write the table. The API bypasses RLS and is the only client, so it must restrict changes to administrators itself. `is_statement_mapping_list()` sets an empty `search_path`.
 
+Administrator clients use `/api/admin/statement-mappings` to list, create, update, and delete mappings. Create and update requests run the API catalog validation before saving; invalid mappings return `400` with `errorCode: "invalid_mapping"`. Duplicate `(bank, account_type)` keys and concurrent writes return conflict responses with `mapping_conflict` or `statement_mapping_write_conflict`.
+
 ## Verify The Migration
 
 In the Supabase Dashboard:
