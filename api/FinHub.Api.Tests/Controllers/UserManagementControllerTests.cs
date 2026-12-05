@@ -157,6 +157,199 @@ public sealed class UserManagementControllerTests
 
         Assert.IsInstanceOfType<NotFoundObjectResult>(result.Result);
     }
+    [TestMethod]
+    [DataRow(null, true)]
+    [DataRow(-1, true)]
+    [DataRow(1, false)]
+    public async Task Get_ReportsWhetherTheAccountIsEnabled(int? bannedForDays, bool expected)
+    {
+        await using FinHubDbContext dbContext = CreateDbContext();
+        dbContext.Profiles.AddRange(
+            CreateProfile(AdministratorId, "administrator"),
+            CreateProfile(UserId, "user"));
+        AuthUser authUser = CreateAuthUser(UserId, "user@example.com");
+        authUser.BannedUntil = bannedForDays is null
+            ? null
+            : DateTime.UtcNow.AddDays(bannedForDays.Value);
+        dbContext.AuthUsers.AddRange(
+            CreateAuthUser(AdministratorId, "admin@example.com"),
+            authUser);
+        await dbContext.SaveChangesAsync();
+
+        UserManagementController controller = CreateController(dbContext, AdministratorId);
+
+        ActionResult<UserManagementResponse> result =
+            await controller.Get(UserId, CancellationToken.None);
+
+        UserManagementResponse user =
+            ((OkObjectResult)result.Result!).Value as UserManagementResponse
+            ?? throw new AssertFailedException("The response did not contain a user.");
+        Assert.AreEqual(expected, user.IsEnabled);
+    }
+
+    [TestMethod]
+    public async Task UpdateStatus_DisablesThenEnablesTheAccount()
+    {
+        await using FinHubDbContext dbContext = CreateDbContext();
+        dbContext.Profiles.AddRange(
+            CreateProfile(AdministratorId, "administrator"),
+            CreateProfile(UserId, "user"));
+        dbContext.AuthUsers.AddRange(
+            CreateAuthUser(AdministratorId, "admin@example.com"),
+            CreateAuthUser(UserId, "user@example.com"));
+        await dbContext.SaveChangesAsync();
+
+        UserManagementController controller = CreateController(dbContext, AdministratorId);
+
+        ActionResult<UserManagementResponse> disabled = await controller.UpdateStatus(
+            UserId,
+            new UpdateUserStatusRequest { IsEnabled = false },
+            CancellationToken.None);
+
+        Assert.IsFalse(((UserManagementResponse)((OkObjectResult)disabled.Result!).Value!).IsEnabled);
+        AuthUser stored = await dbContext.AuthUsers
+            .AsNoTracking()
+            .SingleAsync(user => user.Id == UserId);
+        Assert.IsTrue(stored.BannedUntil > DateTime.UtcNow);
+
+        ActionResult<UserManagementResponse> enabled = await controller.UpdateStatus(
+            UserId,
+            new UpdateUserStatusRequest { IsEnabled = true },
+            CancellationToken.None);
+
+        Assert.IsTrue(((UserManagementResponse)((OkObjectResult)enabled.Result!).Value!).IsEnabled);
+        stored = await dbContext.AuthUsers
+            .AsNoTracking()
+            .SingleAsync(user => user.Id == UserId);
+        Assert.IsNull(stored.BannedUntil);
+    }
+
+    [TestMethod]
+    public async Task UpdateStatus_RejectsDisablingOwnAccount()
+    {
+        await using FinHubDbContext dbContext = CreateDbContext();
+        dbContext.Profiles.Add(CreateProfile(AdministratorId, "administrator"));
+        dbContext.AuthUsers.Add(CreateAuthUser(AdministratorId, "admin@example.com"));
+        await dbContext.SaveChangesAsync();
+
+        UserManagementController controller = CreateController(dbContext, AdministratorId);
+
+        ActionResult<UserManagementResponse> result = await controller.UpdateStatus(
+            AdministratorId,
+            new UpdateUserStatusRequest { IsEnabled = false },
+            CancellationToken.None);
+
+        Assert.IsInstanceOfType<BadRequestObjectResult>(result.Result);
+        string body = JsonSerializer.Serialize(((BadRequestObjectResult)result.Result!).Value);
+        StringAssert.Contains(body, "cannot_disable_own_account");
+        AuthUser stored = await dbContext.AuthUsers
+            .AsNoTracking()
+            .SingleAsync(user => user.Id == AdministratorId);
+        Assert.IsNull(stored.BannedUntil);
+    }
+
+    [TestMethod]
+    public async Task UpdateStatus_ReturnsNotFound_WhenUserDoesNotExist()
+    {
+        await using FinHubDbContext dbContext = CreateDbContext();
+        dbContext.Profiles.Add(CreateProfile(AdministratorId, "administrator"));
+        await dbContext.SaveChangesAsync();
+
+        UserManagementController controller = CreateController(dbContext, AdministratorId);
+
+        ActionResult<UserManagementResponse> result = await controller.UpdateStatus(
+            Guid.NewGuid(),
+            new UpdateUserStatusRequest { IsEnabled = false },
+            CancellationToken.None);
+
+        Assert.IsInstanceOfType<NotFoundObjectResult>(result.Result);
+    }
+
+    [TestMethod]
+    public async Task UpdateStatus_ReturnsForbidden_ForNormalUser()
+    {
+        await using FinHubDbContext dbContext = CreateDbContext();
+        dbContext.Profiles.Add(CreateProfile(UserId, "user"));
+        await dbContext.SaveChangesAsync();
+
+        UserManagementController controller = CreateController(dbContext, UserId);
+
+        ActionResult<UserManagementResponse> result = await controller.UpdateStatus(
+            AdministratorId,
+            new UpdateUserStatusRequest { IsEnabled = false },
+            CancellationToken.None);
+
+        ObjectResult? response = result.Result as ObjectResult;
+        Assert.IsNotNull(response);
+        Assert.AreEqual(StatusCodes.Status403Forbidden, response.StatusCode);
+        StringAssert.Contains(response.Value?.ToString(), "administrator_required");
+    }
+
+    [TestMethod]
+    [DataRow(HttpStatusCode.OK, """{"id":"11111111-1111-1111-1111-111111111111","banned_until":"2999-01-01T00:00:00Z"}""")]
+    [DataRow(HttpStatusCode.Forbidden, """{"code":403,"error_code":"user_banned","msg":"User is banned"}""")]
+    public async Task List_ReturnsForbidden_WhenTheAccountIsDisabled(
+        HttpStatusCode authStatusCode,
+        string authResponseBody)
+    {
+        await using FinHubDbContext dbContext = CreateDbContext();
+        dbContext.Profiles.Add(CreateProfile(AdministratorId, "administrator"));
+        await dbContext.SaveChangesAsync();
+
+        UserManagementController controller = CreateController(
+            dbContext,
+            AdministratorId,
+            authResponseBody,
+            authStatusCode);
+
+        ActionResult<IReadOnlyList<UserManagementResponse>> result =
+            await controller.List(null, null, CancellationToken.None);
+
+        ObjectResult? response = result.Result as ObjectResult;
+        Assert.IsNotNull(response);
+        Assert.AreEqual(StatusCodes.Status403Forbidden, response.StatusCode);
+        StringAssert.Contains(response.Value?.ToString(), "account_disabled");
+    }
+
+    [TestMethod]
+    public async Task List_ReturnsUnauthorized_WhenSupabaseRefusesTheTokenForAnotherReason()
+    {
+        await using FinHubDbContext dbContext = CreateDbContext();
+        dbContext.Profiles.Add(CreateProfile(AdministratorId, "administrator"));
+        await dbContext.SaveChangesAsync();
+
+        UserManagementController controller = CreateController(
+            dbContext,
+            AdministratorId,
+            """{"code":403,"error_code":"bad_jwt","msg":"invalid JWT"}""",
+            HttpStatusCode.Forbidden);
+
+        ActionResult<IReadOnlyList<UserManagementResponse>> result =
+            await controller.List(null, null, CancellationToken.None);
+
+        ObjectResult? response = result.Result as ObjectResult;
+        Assert.IsNotNull(response);
+        Assert.AreEqual(StatusCodes.Status401Unauthorized, response.StatusCode);
+        StringAssert.Contains(response.Value?.ToString(), "invalid_token");
+    }
+
+    [TestMethod]
+    public async Task List_AllowsAnAccountWhoseBanHasExpired()
+    {
+        await using FinHubDbContext dbContext = CreateDbContext();
+        dbContext.Profiles.Add(CreateProfile(AdministratorId, "administrator"));
+        await dbContext.SaveChangesAsync();
+
+        UserManagementController controller = CreateController(
+            dbContext,
+            AdministratorId,
+            """{"id":"11111111-1111-1111-1111-111111111111","banned_until":"2000-01-01T00:00:00Z"}""");
+
+        ActionResult<IReadOnlyList<UserManagementResponse>> result =
+            await controller.List(null, null, CancellationToken.None);
+
+        Assert.IsInstanceOfType<OkObjectResult>(result.Result);
+    }
 
     private static FinHubDbContext CreateDbContext()
     {
@@ -186,9 +379,13 @@ public sealed class UserManagementControllerTests
 
     private static UserManagementController CreateController(
         FinHubDbContext dbContext,
-        Guid authenticatedUserId)
+        Guid authenticatedUserId,
+        string? authResponseBody = null,
+        HttpStatusCode authStatusCode = HttpStatusCode.OK)
     {
-        AuthHandler handler = new(authenticatedUserId);
+        AuthHandler handler = new(
+            authStatusCode,
+            authResponseBody ?? $$"""{"id":"{{authenticatedUserId}}"}""");
         HttpClient httpClient = new(handler);
         IConfiguration configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -212,18 +409,15 @@ public sealed class UserManagementControllerTests
         };
     }
 
-    private sealed class AuthHandler(Guid userId) : HttpMessageHandler
+    private sealed class AuthHandler(HttpStatusCode statusCode, string body) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
-            HttpResponseMessage response = new(HttpStatusCode.OK)
+            HttpResponseMessage response = new(statusCode)
             {
-                Content = new StringContent(
-                    $$"""{"id":"{{userId}}"}""",
-                    Encoding.UTF8,
-                    "application/json")
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
             };
             return Task.FromResult(response);
         }

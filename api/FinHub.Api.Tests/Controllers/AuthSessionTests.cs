@@ -73,6 +73,31 @@ public sealed class AuthSessionTests
         Assert.AreEqual(JsonValueKind.Null, session.GetProperty("role").ValueKind);
     }
 
+    [TestMethod]
+    [DataRow(HttpStatusCode.Forbidden)]
+    [DataRow(HttpStatusCode.OK)]
+    public async Task GetSession_ReturnsSignedOut_WhenAccountIsDisabled(HttpStatusCode supabaseStatus)
+    {
+        await using FinHubDbContext dbContext = CreateDbContext();
+        dbContext.Profiles.Add(new Profile
+        {
+            Id = UserId,
+            FirstName = "Test",
+            LastName = "User",
+            DateOfBirth = new DateOnly(1990, 1, 1),
+            Role = "user"
+        });
+        await dbContext.SaveChangesAsync();
+
+        AuthController controller = CreateController(dbContext, UserId, supabaseStatus);
+
+        IActionResult result = await controller.GetSession(CancellationToken.None);
+
+        JsonElement session = GetSessionResponse(result);
+        Assert.IsFalse(session.GetProperty("authenticated").GetBoolean());
+        Assert.AreEqual(JsonValueKind.Null, session.GetProperty("role").ValueKind);
+    }
+
     private static JsonElement GetSessionResponse(IActionResult result)
     {
         Assert.IsInstanceOfType<OkObjectResult>(result);
@@ -91,9 +116,10 @@ public sealed class AuthSessionTests
 
     private static AuthController CreateController(
         FinHubDbContext dbContext,
-        Guid? authenticatedUserId)
+        Guid? authenticatedUserId,
+        HttpStatusCode? disabledStatus = null)
     {
-        HttpClient httpClient = new(new AuthHandler(authenticatedUserId));
+        HttpClient httpClient = new(new AuthHandler(authenticatedUserId, disabledStatus));
         IConfiguration configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
@@ -118,21 +144,28 @@ public sealed class AuthSessionTests
         };
     }
 
-    private sealed class AuthHandler(Guid? authenticatedUserId) : HttpMessageHandler
+    private sealed class AuthHandler(Guid? authenticatedUserId, HttpStatusCode? disabledStatus) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
-            HttpResponseMessage response = authenticatedUserId is null
-                ? new HttpResponseMessage(HttpStatusCode.Unauthorized)
-                : new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = new StringContent(
-                        $$"""{"id":"{{authenticatedUserId}}"}""",
-                        Encoding.UTF8,
-                        "application/json")
-                };
+            if (authenticatedUserId is null)
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));
+            }
+
+            // Supabase reports a ban by refusing the token or on the returned user.
+            string body = disabledStatus switch
+            {
+                HttpStatusCode.Forbidden => """{"code":403,"error_code":"user_banned","msg":"User is banned"}""",
+                HttpStatusCode.OK => $$"""{"id":"{{authenticatedUserId}}","banned_until":"2126-01-01T00:00:00Z"}""",
+                _ => $$"""{"id":"{{authenticatedUserId}}"}"""
+            };
+            HttpResponseMessage response = new(disabledStatus ?? HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            };
             return Task.FromResult(response);
         }
     }

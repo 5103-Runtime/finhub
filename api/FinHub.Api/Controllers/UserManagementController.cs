@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace FinHub.Api.Controllers;
 
 /// <summary>
-/// Provides read-only access to application users for administrators.
+/// Lets administrators view application users and enable or disable their accounts.
 /// </summary>
 /// <param name="dbContext">The database context.</param>
 /// <param name="authClient">The authentication client.</param>
@@ -184,6 +184,59 @@ public sealed class UserManagementController(
     }
 
     /// <summary>
+    /// Enables or disables one application user's account.
+    /// </summary>
+    /// <param name="id">The user ID.</param>
+    /// <param name="request">The requested account status.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The updated user.</returns>
+    [HttpPatch("{id:guid}")]
+    public async Task<ActionResult<UserManagementResponse>> UpdateStatus(
+        Guid id,
+        [FromBody] UpdateUserStatusRequest request,
+        CancellationToken cancellationToken)
+    {
+        (Guid? administratorId, ActionResult? failure) =
+            await ResolveAdministratorAsync(dbContext, cancellationToken);
+        if (failure is not null)
+        {
+            return failure;
+        }
+
+        bool isEnabled = request.IsEnabled!.Value;
+        if (!isEnabled && id == administratorId)
+        {
+            return BadRequest(new
+            {
+                error = "Administrators cannot disable their own account.",
+                errorCode = "cannot_disable_own_account"
+            });
+        }
+
+        var user = await dbContext.Profiles
+            .Join(
+                dbContext.AuthUsers,
+                profile => profile.Id,
+                authUser => authUser.Id,
+                (profile, authUser) => new { Profile = profile, AuthUser = authUser })
+            .SingleOrDefaultAsync(item => item.Profile.Id == id, cancellationToken);
+        if (user is null)
+        {
+            return NotFound(new
+            {
+                error = "The user could not be found.",
+                errorCode = "user_not_found"
+            });
+        }
+
+        // Supabase Auth refuses the user until this time passes.
+        user.AuthUser.BannedUntil = isEnabled ? null : DateTime.UtcNow.AddYears(100);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return Ok(ToResponse(user.Profile, user.AuthUser));
+    }
+
+    /// <summary>
     /// Converts an application profile to an administrator user response.
     /// </summary>
     /// <param name="profile">The profile to convert.</param>
@@ -196,6 +249,7 @@ public sealed class UserManagementController(
         profile.PreferredName,
         profile.DateOfBirth,
         profile.Role,
+        authUser.BannedUntil is null || authUser.BannedUntil <= DateTime.UtcNow,
         profile.CreatedAt,
         profile.UpdatedAt);
 }
