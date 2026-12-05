@@ -6,7 +6,7 @@
 @destinationAccountId =
 @firstRuleId =
 @secondRuleId =
-@mappingBank = rbc
+@mappingBank = example
 @mappingAccountType = chequing
 
 # Authenticated requests rely on the HttpOnly cookie set by login, so run the login request first in the same client session.
@@ -115,14 +115,14 @@ Content-Type: application/json
 {
   "bank": "example",
   "accountType": "chequing",
-  "match": ["Date", "Description", "Amount"],
+  "match": ["Example Date", "Example Description", "Example Amount"],
   "accountTypeColumn": null,
   "accountTypeValues": null,
   "accountColumn": null,
-  "dateColumn": "Date",
+  "dateColumn": "Example Date",
   "dateFormat": "M/d/yyyy",
-  "descriptionColumns": ["Description"],
-  "amountColumn": "Amount",
+  "descriptionColumns": ["Example Description"],
+  "amountColumn": "Example Amount",
   "invert": false,
   "balanceColumn": null,
   "statusColumn": null,
@@ -135,16 +135,16 @@ PUT {{FinHub.Api_HostAddress}}/api/admin/statement-mappings/{{mappingBank}}/{{ma
 Content-Type: application/json
 
 {
-  "bank": "rbc",
+  "bank": "example",
   "accountType": "chequing",
-  "match": ["Account Type", "Account Number", "Transaction Date", "Cheque Number", "Description 1", "Description 2", "CAD$", "USD$"],
-  "accountTypeColumn": "Account Type",
-  "accountTypeValues": ["Chequing"],
-  "accountColumn": "Account Number",
-  "dateColumn": "Transaction Date",
+  "match": ["Example Date", "Example Memo", "Example Amount"],
+  "accountTypeColumn": null,
+  "accountTypeValues": null,
+  "accountColumn": null,
+  "dateColumn": "Example Date",
   "dateFormat": "M/d/yyyy",
-  "descriptionColumns": ["Description 1", "Description 2"],
-  "amountColumn": "CAD$",
+  "descriptionColumns": ["Example Memo"],
+  "amountColumn": "Example Amount",
   "invert": false,
   "balanceColumn": null,
   "statusColumn": null,
