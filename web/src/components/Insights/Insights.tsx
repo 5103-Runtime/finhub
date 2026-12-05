@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  Alert,
   Box,
   Button,
   CircularProgress,
@@ -37,6 +36,7 @@ import {
   type InsightPreferenceResponse,
 } from "@app/services/insightsApi";
 import InsightAlertList from "@app/components/InsightAlerts";
+import { PageAlert } from "@app/components/PageAlert/PageAlert";
 import "./Insights.css";
 
 const INSIGHTS_MONTHS = 6;
@@ -300,9 +300,9 @@ export default function Insights() {
           </Box>
 
           {error ? (
-            <Alert className="insights-status" severity="error">
+            <PageAlert severity="error" onClose={() => setError("")}>
               {error}
-            </Alert>
+            </PageAlert>
           ) : loading ? (
             <Typography className="insights-status insights-loading">
               Loading financial insights...

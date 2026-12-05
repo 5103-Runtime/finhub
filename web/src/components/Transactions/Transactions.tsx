@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
-  Alert,
   Box,
   Button,
   Card,
@@ -31,7 +30,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useWatch, type SubmitHandler } from "react-hook-form";
 import Footer from "@app/components/Footer";
 import Navbar from "@app/components/Navbar";
-import { FormAlert } from "@app/components/Form/FormAlert";
+import { PageAlert } from "@app/components/PageAlert/PageAlert";
 import { TransactionEntryDialog } from "./TransactionEntryDialog";
 import { TransferEntryDialog } from "./TransferEntryDialog";
 import { TransactionDeleteDialog } from "./TransactionDeleteDialog";
@@ -205,35 +204,10 @@ export default function Transactions() {
   const [searchFilterError, setSearchFilterError] = useState("");
   const [sortOpen, setSortOpen] = useState(false);
 
-  const pageFeedbackRef = useRef<HTMLDivElement>(null);
   const sortAnchorRef = useRef<{
     accountId: string;
     viewportTop: number;
   } | null>(null);
-
-  useEffect(() => {
-    if (
-      (!serverError && !successMessage) ||
-      isTransactionModalOpen ||
-      isTransferModalOpen
-    ) {
-      return;
-    }
-
-    const frame = requestAnimationFrame(() => {
-      pageFeedbackRef.current?.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
-      });
-    });
-
-    return () => cancelAnimationFrame(frame);
-  }, [
-    isTransactionModalOpen,
-    isTransferModalOpen,
-    serverError,
-    successMessage,
-  ]);
 
   // Load transactions and supporting data for the current URL filters.
   useEffect(() => {
@@ -856,6 +830,7 @@ export default function Transactions() {
       setServerError(
         getErrorMessage(requestError, "Unable to delete the transaction."),
       );
+      setIsDeleteModalOpen(false);
     } finally {
       setDeletingId(null);
     }
@@ -880,6 +855,7 @@ export default function Transactions() {
       setServerError(
         getErrorMessage(requestError, "Unable to unlink the transfer."),
       );
+      setIsDeleteModalOpen(false);
     } finally {
       setDeletingId(null);
     }
@@ -1122,21 +1098,19 @@ export default function Transactions() {
 
           {!isTransactionModalOpen &&
             !isTransferModalOpen &&
-            (serverError || successMessage) && (
-              <Box ref={pageFeedbackRef}>
-                {serverError ? (
-                  <Alert
-                    className="page-error"
-                    severity="error"
-                    variant="outlined"
-                  >
-                    {serverError}
-                  </Alert>
-                ) : (
-                  <FormAlert severity="success">{successMessage}</FormAlert>
-                )}
-              </Box>
-            )}
+            (serverError || successMessage) &&
+            (serverError ? (
+              <PageAlert severity="error" onClose={() => setServerError("")}>
+                {serverError}
+              </PageAlert>
+            ) : (
+              <PageAlert
+                severity="success"
+                onClose={() => setSuccessMessage("")}
+              >
+                {successMessage}
+              </PageAlert>
+            ))}
 
           <Box component="section" className="accounts-list-section">
             <Box className="section-heading transaction-section-heading">

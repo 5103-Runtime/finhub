@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  Alert,
   Box,
   Button,
   Card,
@@ -36,6 +35,7 @@ import {
   type UpdateInsightStateRequest,
 } from "@app/services/insightsApi";
 import { formatDashboardCurrency } from "@app/utils/finance";
+import { PageAlert } from "@app/components/PageAlert/PageAlert";
 import "./InsightAlertList.css";
 
 interface InsightAlertListProps {
@@ -247,13 +247,9 @@ export default function InsightAlertList({
 
   if (error) {
     return (
-      <Alert
-        className="insight-alert-error"
-        severity="error"
-        variant="outlined"
-      >
+      <PageAlert severity="error" onClose={() => setError("")}>
         {error}
-      </Alert>
+      </PageAlert>
     );
   }
 

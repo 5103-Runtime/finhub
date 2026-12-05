@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  Alert,
   Box,
   Button,
   Card,
@@ -42,6 +41,7 @@ import { ApiError } from "@app/services/apiClient";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { SelectFormField, TextFormField } from "@app/components/Form";
 import { ConfirmDialog, FormDialog } from "@app/components/Dialog";
+import { PageAlert } from "@app/components/PageAlert/PageAlert";
 import { applyFieldErrors, getErrorMessage } from "@app/utils/formErrors";
 import { useForm, type SubmitHandler } from "react-hook-form";
 
@@ -199,6 +199,7 @@ export default function Accounts() {
           ? requestError.message
           : "Unable to delete the account.",
       );
+      setIsDeleteModalOpen(false);
     } finally {
       setDeletingId(null);
     }
@@ -296,9 +297,9 @@ export default function Accounts() {
           </Box>
 
           {serverError && !isModalOpen && (
-            <Alert className="page-error" severity="error" variant="outlined">
+            <PageAlert severity="error" onClose={() => setServerError("")}>
               {serverError}
-            </Alert>
+            </PageAlert>
           )}
 
           <Box component="section" className="accounts-list-section">

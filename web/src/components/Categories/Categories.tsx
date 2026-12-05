@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import {
-  Alert,
   Box,
   Button,
   Card,
@@ -15,6 +14,7 @@ import EditRounded from "@mui/icons-material/EditRounded";
 import Footer from "@app/components/Footer";
 import Navbar from "@app/components/Navbar";
 import { ConfirmDialog, FormDialog } from "@app/components/Dialog";
+import { PageAlert } from "@app/components/PageAlert/PageAlert";
 import { TextFormField } from "@app/components/Form";
 import { CategoryChip } from "@app/components/Category/CategoryChip";
 import {
@@ -48,6 +48,7 @@ export default function Categories() {
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const [actionError, setActionError] = useState("");
   const [serverError, setServerError] = useState("");
   const form = useForm<CategoryFormData>({
     resolver: zodResolver(categorySchema),
@@ -105,6 +106,7 @@ export default function Categories() {
     }
 
     setDeleting(true);
+    setActionError("");
     try {
       await deleteCategory(categoryToDelete.id);
       setCategories((current) =>
@@ -112,7 +114,8 @@ export default function Categories() {
       );
       setIsDeleteModalOpen(false);
     } catch (error) {
-      setServerError(getErrorMessage(error, "Unable to delete the category."));
+      setActionError(getErrorMessage(error, "Unable to delete the category."));
+      setIsDeleteModalOpen(false);
     } finally {
       setDeleting(false);
     }
@@ -163,10 +166,16 @@ export default function Categories() {
               </Button>
             </Stack>
           </Box>
-          {loadError && (
-            <Alert className="page-error" severity="error" variant="outlined">
-              {loadError}
-            </Alert>
+          {(loadError || actionError) && (
+            <PageAlert
+              severity="error"
+              onClose={() => {
+                setLoadError("");
+                setActionError("");
+              }}
+            >
+              {[loadError, actionError].filter(Boolean).join(" ")}
+            </PageAlert>
           )}
           {loading ? (
             <Typography className="accounts-empty">
@@ -257,7 +266,6 @@ export default function Categories() {
           </>
         }
         confirmLabel="Delete category"
-        error={serverError}
         loading={deleting}
         onConfirm={handleDelete}
         onCancel={() => setIsDeleteModalOpen(false)}

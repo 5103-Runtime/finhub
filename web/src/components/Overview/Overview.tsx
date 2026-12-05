@@ -6,7 +6,6 @@ import {
   CardContent,
   Container,
   Divider,
-  Alert,
   Stack,
   Typography,
 } from "@mui/material";
@@ -41,6 +40,7 @@ import {
   type OverviewDashboardResponse,
 } from "@app/services/overviewApi";
 import InsightAlertList from "@app/components/InsightAlerts";
+import { PageAlert } from "@app/components/PageAlert/PageAlert";
 import "./Overview.css";
 
 const RECENT_TRANSACTION_COUNT = 4;
@@ -322,14 +322,16 @@ export default function Overview() {
             </Card>
           </Box>
 
-          {dashboardError && (
-            <Alert
-              className="overview-accounts-error"
+          {(dashboardError || transactionError) && (
+            <PageAlert
               severity="error"
-              variant="outlined"
+              onClose={() => {
+                setDashboardError("");
+                setTransactionsError("");
+              }}
             >
-              {dashboardError}
-            </Alert>
+              {[dashboardError, transactionError].filter(Boolean).join(" ")}
+            </PageAlert>
           )}
 
           <Box className="overview-grid">
@@ -357,13 +359,9 @@ export default function Overview() {
                 )}
               </Box>
               {dashboardError ? (
-                <Alert
-                  className="overview-accounts-error"
-                  severity="error"
-                  variant="outlined"
-                >
-                  {dashboardError}
-                </Alert>
+                <Typography className="overview-accounts-status">
+                  Account data could not be loaded.
+                </Typography>
               ) : accountsLoading ? (
                 <Typography className="overview-accounts-status">
                   Loading accounts...
@@ -484,13 +482,11 @@ export default function Overview() {
             </Box>
             <Card className="transactions-card">
               {transactionError ? (
-                <Alert
-                  className="overview-accounts-error"
-                  severity="error"
-                  variant="outlined"
-                >
-                  {transactionError}
-                </Alert>
+                <CardContent>
+                  <Typography className="overview-accounts-status">
+                    Transaction data could not be loaded.
+                  </Typography>
+                </CardContent>
               ) : transactionsLoading ? (
                 <CardContent>
                   <Typography className="overview-accounts-status">

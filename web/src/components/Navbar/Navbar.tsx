@@ -42,6 +42,7 @@ import {
   type TransactionResponse,
 } from "@app/services/transactionApi";
 import { formatDashboardCurrency } from "@app/utils/finance";
+import { useToastTopOffset } from "@app/hooks/useToastTopOffset";
 import "./Navbar.css";
 
 const userNavigationItems = [
@@ -84,7 +85,7 @@ export default function Navbar({ variant = "user" }: NavbarProps) {
   const [newInsight, setNewInsight] = useState<InsightAlertResponse | null>(
     null,
   );
-  const [toastTop, setToastTop] = useState(window.scrollY <= 20 ? 78 : 16);
+  const toastTop = useToastTopOffset(!isAdminView);
   const knownInsightIds = useRef<Set<string>>(new Set());
   const insightLoadInitialized = useRef(false);
   const location = useLocation();
@@ -122,36 +123,6 @@ export default function Navbar({ variant = "user" }: NavbarProps) {
 
     return () => {
       isCurrentRequest = false;
-    };
-  }, [isAdminView]);
-
-  useEffect(() => {
-    if (isAdminView) {
-      return;
-    }
-
-    let animationFrame = 0;
-
-    const updateScrollPosition = () => {
-      if (animationFrame) {
-        return;
-      }
-
-      animationFrame = window.requestAnimationFrame(() => {
-        const progress = Math.min(1, Math.max(0, window.scrollY / 62));
-        setToastTop(78 - progress * 62);
-        animationFrame = 0;
-      });
-    };
-
-    updateScrollPosition();
-    window.addEventListener("scroll", updateScrollPosition, { passive: true });
-
-    return () => {
-      window.removeEventListener("scroll", updateScrollPosition);
-      if (animationFrame) {
-        window.cancelAnimationFrame(animationFrame);
-      }
     };
   }, [isAdminView]);
 

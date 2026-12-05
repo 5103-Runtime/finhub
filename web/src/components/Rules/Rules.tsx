@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  Alert,
   Box,
   Button,
   Card,
@@ -18,6 +17,7 @@ import EditRounded from "@mui/icons-material/EditRounded";
 import Footer from "@app/components/Footer";
 import Navbar from "@app/components/Navbar";
 import { ConfirmDialog } from "@app/components/Dialog";
+import { PageAlert } from "@app/components/PageAlert/PageAlert";
 import { CategoryChip } from "@app/components/Category/CategoryChip";
 import type { SelectOption } from "@app/components/Form/SelectFormField";
 import { getAccounts, type AccountResponse } from "@app/services/accountsApi";
@@ -74,7 +74,6 @@ export default function Rules() {
   const [ruleToDelete, setRuleToDelete] =
     useState<CategorizationRuleResponse | null>(null);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
-  const [deleteError, setDeleteError] = useState("");
   const [deleting, setDeleting] = useState(false);
   const navigate = useNavigate();
 
@@ -184,7 +183,7 @@ export default function Rules() {
     }
 
     setDeleting(true);
-    setDeleteError("");
+    setActionError("");
     try {
       await deleteCategorizationRule(ruleToDelete.id);
       setRules((current) =>
@@ -194,7 +193,8 @@ export default function Rules() {
       );
       setIsDeleteOpen(false);
     } catch (error) {
-      setDeleteError(getErrorMessage(error, "Unable to delete the rule."));
+      setActionError(getErrorMessage(error, "Unable to delete the rule."));
+      setIsDeleteOpen(false);
     } finally {
       setDeleting(false);
     }
@@ -238,15 +238,16 @@ export default function Rules() {
             </Stack>
           </Box>
 
-          {loadError && (
-            <Alert className="page-error" severity="error" variant="outlined">
-              {loadError}
-            </Alert>
-          )}
-          {actionError && (
-            <Alert className="page-error" severity="error" variant="outlined">
-              {actionError}
-            </Alert>
+          {(loadError || actionError) && (
+            <PageAlert
+              severity="error"
+              onClose={() => {
+                setLoadError("");
+                setActionError("");
+              }}
+            >
+              {[loadError, actionError].filter(Boolean).join(" ")}
+            </PageAlert>
           )}
 
           {loading ? (
@@ -360,7 +361,7 @@ export default function Rules() {
                           disabled={busy}
                           onClick={() => {
                             setRuleToDelete(rule);
-                            setDeleteError("");
+                            setActionError("");
                             setIsDeleteOpen(true);
                           }}
                         >
@@ -396,7 +397,6 @@ export default function Rules() {
           </>
         }
         confirmLabel="Delete rule"
-        error={deleteError}
         loading={deleting}
         onConfirm={handleDelete}
         onCancel={() => setIsDeleteOpen(false)}
