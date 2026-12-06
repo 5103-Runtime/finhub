@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLocation, useOutletContext } from "react-router-dom";
 import {
   Box,
   Button,
@@ -14,7 +15,7 @@ import ExpandMoreRounded from "@mui/icons-material/ExpandMoreRounded";
 import { useForm, type SubmitHandler } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ApiError } from "@app/services/apiClient";
-import { updatePassword } from "@app/services/authApi";
+import { updatePassword, type AuthSession } from "@app/services/authApi";
 import { getProfile, updateProfile } from "@app/services/profileApi";
 import Footer from "@app/components/Footer";
 import Navbar from "@app/components/Navbar";
@@ -38,6 +39,15 @@ import {
 import "./Profile.css";
 
 export default function Profile() {
+  const session = useOutletContext<AuthSession>();
+  const location = useLocation();
+  const requestedNavbarVariant = location.state?.navbarVariant;
+  const navbarVariant =
+    requestedNavbarVariant === "admin" || requestedNavbarVariant === "user"
+      ? requestedNavbarVariant
+      : session.role === "administrator"
+        ? "admin"
+        : "user";
   const [profileError, setProfileError] = useState("");
   const [profileMessage, setProfileMessage] = useState("");
   const [passwordError, setPasswordError] = useState("");
@@ -147,7 +157,7 @@ export default function Profile() {
   return (
     <Box className="auth-page">
       <Container maxWidth="xl" className="auth-shell profile-shell">
-        <Navbar />
+        <Navbar variant={navbarVariant} />
 
         <Paper className="auth-card profile-card profile-content" elevation={0}>
           <Box className="auth-card-heading">

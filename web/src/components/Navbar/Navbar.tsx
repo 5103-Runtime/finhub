@@ -401,6 +401,7 @@ export default function Navbar({ variant = "user" }: NavbarProps) {
           <MenuItem
             component={Link}
             to="/profile"
+            state={{ navbarVariant: isAdminView ? "admin" : "user" }}
             onClick={() => setProfileAnchor(null)}
           >
             Profile settings
@@ -610,6 +611,7 @@ export default function Navbar({ variant = "user" }: NavbarProps) {
           <Button
             component={Link}
             to="/profile"
+            state={{ navbarVariant: isAdminView ? "admin" : "user" }}
             className="dashboard-mobile-link"
             onClick={closeMobileMenu}
           >

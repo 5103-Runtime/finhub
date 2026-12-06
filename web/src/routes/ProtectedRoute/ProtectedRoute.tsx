@@ -70,5 +70,5 @@ export default function ProtectedRoute({
     );
   }
 
-  return <Outlet />;
+  return <Outlet context={session} />;
 }

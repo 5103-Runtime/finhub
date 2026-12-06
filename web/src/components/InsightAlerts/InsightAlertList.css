@@ -360,6 +360,8 @@
 }
 
 .insight-alert-status {
+  margin-top: 12px !important;
+  padding-bottom: 5px;
   color: var(--color-mist) !important;
   font-size: 13px !important;
 }
