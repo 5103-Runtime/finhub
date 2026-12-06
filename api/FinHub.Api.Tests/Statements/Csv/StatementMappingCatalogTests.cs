@@ -77,11 +77,12 @@ public sealed class StatementMappingCatalogTests
     }
 
     [TestMethod]
-    public void Constructor_RejectsABlankBankOrAccountType()
+    public void Constructor_RejectsAnInvalidBankOrAccountType()
     {
         StatementMapping mapping = Catalog.Mappings.Single(candidate => candidate.Name == "scotiabank/chequing");
 
         AssertLeftOut(mapping with { Bank = " " });
+        AssertLeftOut(mapping with { Bank = "scotiabank\n" });
         AssertLeftOut(mapping with { AccountType = "" });
     }
 
@@ -92,6 +93,17 @@ public sealed class StatementMappingCatalogTests
 
         AssertLeftOut(mapping with { DescriptionColumns = [null!] });
         AssertLeftOut(mapping with { Match = [.. mapping.Match, " "] });
+    }
+
+    [TestMethod]
+    public void Constructor_RejectsRepeatedOrEmptyOptionalLists()
+    {
+        StatementMapping mapping = Catalog.Mappings.Single(candidate => candidate.Name == "scotiabank/chequing");
+
+        AssertLeftOut(mapping with { Match = [] });
+        AssertLeftOut(mapping with { Match = [.. mapping.Match, "Date"] });
+        AssertLeftOut(mapping with { AccountTypeColumn = "Date", AccountTypeValues = [] });
+        AssertLeftOut(mapping with { StatusColumn = "Status", ImportStatuses = [] });
     }
 
     [TestMethod]
