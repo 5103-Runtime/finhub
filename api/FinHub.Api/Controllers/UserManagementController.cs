@@ -19,17 +19,23 @@ public sealed class UserManagementController(
     SupabaseAuthClient authClient) : AuthenticatedControllerBase(authClient)
 {
     /// <summary>
-    /// Lists every application user.
+    /// Lists a page of application users.
     /// </summary>
     /// <param name="sortBy">The field to sort by: email, firstName, lastName, preferredName, role, createdAt, or updatedAt.</param>
     /// <param name="sortOrder">The sort direction: asc or desc.</param>
+    /// <param name="page">The zero-based page index.</param>
+    /// <param name="pageSize">The number of users per page, from 1 to 100.</param>
+    /// <param name="search">An optional case-insensitive search across names, email, role, and ID.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The users, oldest first.</returns>
+    /// <returns>The users and paging metadata.</returns>
     [HttpGet]
-    public async Task<ActionResult<IReadOnlyList<UserManagementResponse>>> List(
+    public async Task<ActionResult<UserManagementPageResponse>> List(
         [FromQuery] string? sortBy,
         [FromQuery] string? sortOrder,
-        CancellationToken cancellationToken)
+        [FromQuery] int page = 0,
+        [FromQuery] int pageSize = 25,
+        [FromQuery] string? search = null,
+        CancellationToken cancellationToken = default)
     {
         (Guid? administratorId, ActionResult? failure) =
             await ResolveAdministratorAsync(dbContext, cancellationToken);
@@ -44,6 +50,12 @@ public sealed class UserManagementController(
             return sortingError;
         }
 
+        BadRequestObjectResult? pagingError = ValidatePaging(page, pageSize);
+        if (pagingError is not null)
+        {
+            return pagingError;
+        }
+
         var query = dbContext.Profiles
             .AsNoTracking()
             .Join(
@@ -52,7 +64,41 @@ public sealed class UserManagementController(
                 authUser => authUser.Id,
                 (profile, authUser) => new { Profile = profile, AuthUser = authUser });
 
-        var orderedQuery = query
+        string searchTerm = search?.Trim().ToLowerInvariant() ?? string.Empty;
+        var filteredQuery = query;
+        if (searchTerm.Length > 0)
+        {
+            filteredQuery = filteredQuery.Where(user =>
+                ((user.Profile.PreferredName ?? user.Profile.FirstName ?? string.Empty)
+                    + " "
+                    + (user.Profile.LastName ?? string.Empty))
+                    .ToLower()
+                    .Contains(searchTerm)
+                || (user.Profile.FirstName ?? string.Empty).ToLower().Contains(searchTerm)
+                || (user.Profile.LastName ?? string.Empty).ToLower().Contains(searchTerm)
+                || (user.Profile.PreferredName ?? string.Empty).ToLower().Contains(searchTerm)
+                || (user.AuthUser.Email ?? string.Empty).ToLower().Contains(searchTerm)
+                || user.Profile.Role.ToLower().Contains(searchTerm)
+                || user.Profile.Id.ToString().ToLower().Contains(searchTerm));
+        }
+
+        var roleCounts = await filteredQuery
+            .GroupBy(user => user.Profile.Role)
+            .Select(group => new { Role = group.Key, Count = group.Count() })
+            .ToListAsync(cancellationToken);
+        int totalCount = roleCounts.Sum(roleCount => roleCount.Count);
+        int userCount = roleCounts
+            .Where(roleCount => roleCount.Role == "user")
+            .Select(roleCount => roleCount.Count)
+            .SingleOrDefault();
+        int administratorCount = roleCounts
+            .Where(roleCount => roleCount.Role == "administrator")
+            .Select(roleCount => roleCount.Count)
+            .SingleOrDefault();
+        int lastPage = totalCount == 0 ? 0 : (totalCount - 1) / pageSize;
+        int resolvedPage = Math.Min(page, lastPage);
+
+        var orderedQuery = filteredQuery
             .OrderBy(user => user.Profile.CreatedAt)
             .ThenBy(user => user.Profile.Id);
 
@@ -65,26 +111,26 @@ public sealed class UserManagementController(
             orderedQuery = field switch
             {
                 "email" => descending
-                    ? query.OrderByDescending(user => user.AuthUser.Email)
-                    : query.OrderBy(user => user.AuthUser.Email),
+                    ? filteredQuery.OrderByDescending(user => user.AuthUser.Email)
+                    : filteredQuery.OrderBy(user => user.AuthUser.Email),
                 "firstname" => descending
-                    ? query.OrderByDescending(user => user.Profile.FirstName)
-                    : query.OrderBy(user => user.Profile.FirstName),
+                    ? filteredQuery.OrderByDescending(user => user.Profile.FirstName)
+                    : filteredQuery.OrderBy(user => user.Profile.FirstName),
                 "lastname" => descending
-                    ? query.OrderByDescending(user => user.Profile.LastName)
-                    : query.OrderBy(user => user.Profile.LastName),
+                    ? filteredQuery.OrderByDescending(user => user.Profile.LastName)
+                    : filteredQuery.OrderBy(user => user.Profile.LastName),
                 "preferredname" => descending
-                    ? query.OrderByDescending(user => user.Profile.PreferredName)
-                    : query.OrderBy(user => user.Profile.PreferredName),
+                    ? filteredQuery.OrderByDescending(user => user.Profile.PreferredName)
+                    : filteredQuery.OrderBy(user => user.Profile.PreferredName),
                 "role" => descending
-                    ? query.OrderByDescending(user => user.Profile.Role)
-                    : query.OrderBy(user => user.Profile.Role),
+                    ? filteredQuery.OrderByDescending(user => user.Profile.Role)
+                    : filteredQuery.OrderBy(user => user.Profile.Role),
                 "createdat" => descending
-                    ? query.OrderByDescending(user => user.Profile.CreatedAt)
-                    : query.OrderBy(user => user.Profile.CreatedAt),
+                    ? filteredQuery.OrderByDescending(user => user.Profile.CreatedAt)
+                    : filteredQuery.OrderBy(user => user.Profile.CreatedAt),
                 "updatedat" => descending
-                    ? query.OrderByDescending(user => user.Profile.UpdatedAt)
-                    : query.OrderBy(user => user.Profile.UpdatedAt),
+                    ? filteredQuery.OrderByDescending(user => user.Profile.UpdatedAt)
+                    : filteredQuery.OrderBy(user => user.Profile.UpdatedAt),
                 _ => throw new InvalidOperationException("Validated user sort field was not recognized.")
             };
 
@@ -92,10 +138,47 @@ public sealed class UserManagementController(
         }
 
         List<UserManagementResponse> users = await orderedQuery
+            .Skip(resolvedPage * pageSize)
+            .Take(pageSize)
             .Select(user => ToResponse(user.Profile, user.AuthUser))
             .ToListAsync(cancellationToken);
 
-        return Ok(users);
+        return Ok(new UserManagementPageResponse(
+            users,
+            totalCount,
+            userCount,
+            administratorCount,
+            resolvedPage,
+            pageSize));
+    }
+
+    /// <summary>
+    /// Validates the requested page and page size.
+    /// </summary>
+    /// <param name="page">The requested zero-based page index.</param>
+    /// <param name="pageSize">The requested number of users per page.</param>
+    /// <returns>A bad request result when paging parameters are invalid; otherwise, null.</returns>
+    private static BadRequestObjectResult? ValidatePaging(int page, int pageSize)
+    {
+        if (pageSize < 1 || pageSize > 100)
+        {
+            return new BadRequestObjectResult(new
+            {
+                error = "Page size must be between 1 and 100.",
+                errorCode = "invalid_page_size"
+            });
+        }
+
+        if (page < 0 || page > int.MaxValue / pageSize)
+        {
+            return new BadRequestObjectResult(new
+            {
+                error = "Page must be a non-negative integer within the supported range.",
+                errorCode = "invalid_page"
+            });
+        }
+
+        return null;
     }
 
     /// <summary>

@@ -35,16 +35,20 @@ public sealed class UserManagementControllerTests
 
         UserManagementController controller = CreateController(dbContext, AdministratorId);
 
-        ActionResult<IReadOnlyList<UserManagementResponse>> result =
-            await controller.List(null, null, CancellationToken.None);
+        ActionResult<UserManagementPageResponse> result =
+            await controller.List(null, null, cancellationToken: CancellationToken.None);
 
         Assert.IsInstanceOfType<OkObjectResult>(result.Result);
-        IReadOnlyList<UserManagementResponse> users =
-            ((OkObjectResult)result.Result!).Value as IReadOnlyList<UserManagementResponse>
-            ?? throw new AssertFailedException("The response did not contain user responses.");
-        Assert.AreEqual(2, users.Count);
-        Assert.AreEqual("admin@example.com", users.Single(user => user.Id == AdministratorId).Email);
-        Assert.AreEqual("user@example.com", users.Single(user => user.Id == UserId).Email);
+        UserManagementPageResponse response =
+            ((OkObjectResult)result.Result!).Value as UserManagementPageResponse
+            ?? throw new AssertFailedException("The response did not contain a user page.");
+        Assert.AreEqual(2, response.TotalCount);
+        Assert.AreEqual(1, response.UserCount);
+        Assert.AreEqual(1, response.AdministratorCount);
+        Assert.AreEqual(0, response.Page);
+        Assert.AreEqual(25, response.PageSize);
+        Assert.AreEqual("admin@example.com", response.Items.Single(user => user.Id == AdministratorId).Email);
+        Assert.AreEqual("user@example.com", response.Items.Single(user => user.Id == UserId).Email);
     }
 
     [TestMethod]
@@ -66,14 +70,111 @@ public sealed class UserManagementControllerTests
 
         UserManagementController controller = CreateController(dbContext, AdministratorId);
 
-        ActionResult<IReadOnlyList<UserManagementResponse>> result =
-            await controller.List("email", sortOrder, CancellationToken.None);
+        ActionResult<UserManagementPageResponse> result =
+            await controller.List("email", sortOrder, cancellationToken: CancellationToken.None);
 
         Assert.IsInstanceOfType<OkObjectResult>(result.Result);
-        IReadOnlyList<UserManagementResponse> users =
-            ((OkObjectResult)result.Result!).Value as IReadOnlyList<UserManagementResponse>
-            ?? throw new AssertFailedException("The response did not contain user responses.");
-        Assert.AreEqual(firstEmail, users[0].Email);
+        UserManagementPageResponse response =
+            ((OkObjectResult)result.Result!).Value as UserManagementPageResponse
+            ?? throw new AssertFailedException("The response did not contain a user page.");
+        Assert.AreEqual(firstEmail, response.Items[0].Email);
+    }
+
+    [TestMethod]
+    public async Task List_ReturnsRequestedPageAndTotalCount()
+    {
+        await using FinHubDbContext dbContext = CreateDbContext();
+        Profile firstUser = CreateProfile(AdministratorId, "administrator");
+        firstUser.CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        Profile secondUser = CreateProfile(UserId, "user");
+        secondUser.CreatedAt = new DateTime(2026, 2, 1, 0, 0, 0, DateTimeKind.Utc);
+        Guid thirdUserId = Guid.Parse("33333333-3333-3333-3333-333333333333");
+        Profile thirdUser = CreateProfile(thirdUserId, "user");
+        thirdUser.CreatedAt = new DateTime(2026, 3, 1, 0, 0, 0, DateTimeKind.Utc);
+        dbContext.Profiles.AddRange(firstUser, secondUser, thirdUser);
+        dbContext.AuthUsers.AddRange(
+            CreateAuthUser(AdministratorId, "first@example.com"),
+            CreateAuthUser(UserId, "second@example.com"),
+            CreateAuthUser(thirdUserId, "third@example.com"));
+        await dbContext.SaveChangesAsync();
+
+        UserManagementController controller = CreateController(dbContext, AdministratorId);
+
+        ActionResult<UserManagementPageResponse> result =
+            await controller.List(null, null, 1, 2, null, CancellationToken.None);
+
+        Assert.IsInstanceOfType<OkObjectResult>(result.Result);
+        UserManagementPageResponse response =
+            ((OkObjectResult)result.Result!).Value as UserManagementPageResponse
+            ?? throw new AssertFailedException("The response did not contain a user page.");
+        Assert.AreEqual(3, response.TotalCount);
+        Assert.AreEqual(1, response.Page);
+        Assert.AreEqual(2, response.PageSize);
+        Assert.AreEqual("third@example.com", response.Items.Single().Email);
+
+        ActionResult<UserManagementPageResponse> outOfRangeResult =
+            await controller.List(null, null, 10, 2, null, CancellationToken.None);
+        UserManagementPageResponse outOfRangeResponse =
+            ((OkObjectResult)outOfRangeResult.Result!).Value as UserManagementPageResponse
+            ?? throw new AssertFailedException("The response did not contain a user page.");
+        Assert.AreEqual(1, outOfRangeResponse.Page);
+        Assert.AreEqual("third@example.com", outOfRangeResponse.Items.Single().Email);
+    }
+
+    [TestMethod]
+    public async Task List_SearchesAcrossAllUsersCaseInsensitively()
+    {
+        await using FinHubDbContext dbContext = CreateDbContext();
+        Profile administrator = CreateProfile(AdministratorId, "administrator");
+        Profile matchingUser = CreateProfile(UserId, "user");
+        matchingUser.FirstName = "Mina";
+        matchingUser.LastName = "Nguyen";
+        Profile otherUser = CreateProfile(
+            Guid.Parse("33333333-3333-3333-3333-333333333333"),
+            "user");
+        dbContext.Profiles.AddRange(administrator, matchingUser, otherUser);
+        dbContext.AuthUsers.AddRange(
+            CreateAuthUser(AdministratorId, "admin@example.com"),
+            CreateAuthUser(UserId, "mina@example.com"),
+            CreateAuthUser(otherUser.Id, "other@example.com"));
+        await dbContext.SaveChangesAsync();
+
+        UserManagementController controller = CreateController(dbContext, AdministratorId);
+
+        ActionResult<UserManagementPageResponse> result =
+            await controller.List(null, null, 0, 1, "MINA NGUYEN", CancellationToken.None);
+
+        Assert.IsInstanceOfType<OkObjectResult>(result.Result);
+        UserManagementPageResponse response =
+            ((OkObjectResult)result.Result!).Value as UserManagementPageResponse
+            ?? throw new AssertFailedException("The response did not contain a user page.");
+        Assert.AreEqual(1, response.TotalCount);
+        Assert.AreEqual(1, response.UserCount);
+        Assert.AreEqual(0, response.AdministratorCount);
+        Assert.AreEqual("mina@example.com", response.Items.Single().Email);
+    }
+
+    [TestMethod]
+    [DataRow(-1, 25, "invalid_page")]
+    [DataRow(int.MaxValue, 100, "invalid_page")]
+    [DataRow(0, 0, "invalid_page_size")]
+    [DataRow(0, 101, "invalid_page_size")]
+    public async Task List_RejectsInvalidPaging(
+        int page,
+        int pageSize,
+        string expectedErrorCode)
+    {
+        await using FinHubDbContext dbContext = CreateDbContext();
+        dbContext.Profiles.Add(CreateProfile(AdministratorId, "administrator"));
+        await dbContext.SaveChangesAsync();
+        UserManagementController controller = CreateController(dbContext, AdministratorId);
+
+        ActionResult<UserManagementPageResponse> result =
+            await controller.List(null, null, page, pageSize, cancellationToken: CancellationToken.None);
+
+        Assert.IsInstanceOfType<BadRequestObjectResult>(result.Result);
+        string body = JsonSerializer.Serialize(((BadRequestObjectResult)result.Result!).Value);
+        StringAssert.Contains(body, expectedErrorCode);
     }
 
     [TestMethod]
@@ -91,8 +192,8 @@ public sealed class UserManagementControllerTests
 
         UserManagementController controller = CreateController(dbContext, AdministratorId);
 
-        ActionResult<IReadOnlyList<UserManagementResponse>> result =
-            await controller.List(sortBy, sortOrder, CancellationToken.None);
+        ActionResult<UserManagementPageResponse> result =
+            await controller.List(sortBy, sortOrder, cancellationToken: CancellationToken.None);
 
         Assert.IsInstanceOfType<BadRequestObjectResult>(result.Result);
         string body = JsonSerializer.Serialize(((BadRequestObjectResult)result.Result!).Value);
@@ -108,8 +209,8 @@ public sealed class UserManagementControllerTests
 
         UserManagementController controller = CreateController(dbContext, UserId);
 
-        ActionResult<IReadOnlyList<UserManagementResponse>> result =
-            await controller.List(null, null, CancellationToken.None);
+        ActionResult<UserManagementPageResponse> result =
+            await controller.List(null, null, cancellationToken: CancellationToken.None);
 
         ObjectResult? response = result.Result as ObjectResult;
         Assert.IsNotNull(response);
@@ -302,8 +403,8 @@ public sealed class UserManagementControllerTests
             authResponseBody,
             authStatusCode);
 
-        ActionResult<IReadOnlyList<UserManagementResponse>> result =
-            await controller.List(null, null, CancellationToken.None);
+        ActionResult<UserManagementPageResponse> result =
+            await controller.List(null, null, cancellationToken: CancellationToken.None);
 
         ObjectResult? response = result.Result as ObjectResult;
         Assert.IsNotNull(response);
@@ -324,8 +425,8 @@ public sealed class UserManagementControllerTests
             """{"code":403,"error_code":"bad_jwt","msg":"invalid JWT"}""",
             HttpStatusCode.Forbidden);
 
-        ActionResult<IReadOnlyList<UserManagementResponse>> result =
-            await controller.List(null, null, CancellationToken.None);
+        ActionResult<UserManagementPageResponse> result =
+            await controller.List(null, null, cancellationToken: CancellationToken.None);
 
         ObjectResult? response = result.Result as ObjectResult;
         Assert.IsNotNull(response);
@@ -345,8 +446,8 @@ public sealed class UserManagementControllerTests
             AdministratorId,
             """{"id":"11111111-1111-1111-1111-111111111111","banned_until":"2000-01-01T00:00:00Z"}""");
 
-        ActionResult<IReadOnlyList<UserManagementResponse>> result =
-            await controller.List(null, null, CancellationToken.None);
+        ActionResult<UserManagementPageResponse> result =
+            await controller.List(null, null, cancellationToken: CancellationToken.None);
 
         Assert.IsInstanceOfType<OkObjectResult>(result.Result);
     }
