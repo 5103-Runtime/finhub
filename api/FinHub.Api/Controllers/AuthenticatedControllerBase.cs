@@ -32,12 +32,12 @@ public abstract class AuthenticatedControllerBase(SupabaseAuthClient authClient)
         }
 
         SupabaseUserResult userResult = await AuthClient.GetUserIdAsync(accessToken, cancellationToken);
-        if (userResult.Status == SupabaseUserLookupStatus.ServiceUnavailable)
+        return userResult.Status switch
         {
-            return (null, AuthenticationServiceUnavailable());
-        }
-
-        return userResult.UserId is null ? (null, InvalidTokenResponse()) : (userResult.UserId, null);
+            SupabaseUserLookupStatus.ServiceUnavailable => (null, AuthenticationServiceUnavailable()),
+            SupabaseUserLookupStatus.Disabled => (null, AccountDisabledResponse()),
+            _ => userResult.UserId is null ? (null, InvalidTokenResponse()) : (userResult.UserId, null),
+        };
     }
 
     /// <summary>
@@ -98,6 +98,18 @@ public abstract class AuthenticatedControllerBase(SupabaseAuthClient authClient)
         {
             error = "Administrator access is required.",
             errorCode = "administrator_required"
+        });
+
+    /// <summary>
+    /// Creates the response returned when the authenticated user's account is disabled.
+    /// </summary>
+    /// <returns>A forbidden response.</returns>
+    protected ObjectResult AccountDisabledResponse() => StatusCode(
+        StatusCodes.Status403Forbidden,
+        new
+        {
+            error = "This account has been disabled.",
+            errorCode = "account_disabled"
         });
 
     /// <summary>
