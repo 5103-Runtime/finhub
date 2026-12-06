@@ -104,7 +104,9 @@
 
 /* Form dialog */
 .app-dialog .MuiDialog-paper:has(.mapping-dialog-form) {
+  width: 760px;
   max-width: calc(100vw - 32px);
+  border-radius: 20px;
 }
 
 .mapping-dialog-form {
@@ -130,6 +132,7 @@
 
 .mapping-dialog-form .MuiFormControl-root {
   width: 100%;
+  background: transparent;
 }
 
 .mapping-dialog-form .MuiInputBase-multiline {
@@ -140,7 +143,19 @@
   color: var(--color-ink);
 }
 
+.mapping-dialog-checkbox .MuiCheckbox-root {
+  color: var(--color-slate);
+}
+
+.mapping-dialog-checkbox .MuiCheckbox-root.Mui-checked {
+  color: var(--color-bronze);
+}
+
 @media (max-width: 600px) {
+  .app-dialog .MuiDialog-paper:has(.mapping-dialog-form) {
+    width: calc(100vw - 24px);
+  }
+
   .mapping-dialog-grid {
     grid-template-columns: 1fr;
   }

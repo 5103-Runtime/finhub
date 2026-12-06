@@ -87,7 +87,10 @@ export const mappingSchema = z
     }
 
     if (data.accountTypeColumn && typeValues.length === 0) {
-      add("accountTypeValues", "Add values when an account type column is set.");
+      add(
+        "accountTypeValues",
+        "Add values when an account type column is set.",
+      );
     }
     if (!data.accountTypeColumn && typeValues.length > 0) {
       add("accountTypeColumn", "Set the column these values are read from.");
