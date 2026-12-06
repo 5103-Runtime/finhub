@@ -1,4 +1,4 @@
-import { apiGet } from "./apiClient";
+import { apiGet, apiPatch } from "./apiClient";
 
 export type AdminUserSortField =
   | "email"
@@ -19,8 +19,23 @@ export interface AdminUserResponse {
   preferredName: string | null;
   dateOfBirth: string | null;
   role: string;
+  isEnabled: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * Updates whether an application user's account is enabled.
+ * @param id The user ID.
+ * @param isEnabled Whether the account should be enabled.
+ * @returns A promise containing the updated user.
+ * @throws ApiError If the request fails or the caller is not an administrator.
+ */
+export function updateAdminUserStatus(id: string, isEnabled: boolean) {
+  return apiPatch<{ isEnabled: boolean }, AdminUserResponse>(
+    `/api/admin/users/${id}`,
+    { isEnabled },
+  );
 }
 
 /**

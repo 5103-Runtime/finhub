@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
+  Avatar,
   Box,
   Button,
   Chip,
@@ -16,15 +17,19 @@ import {
   TableRow,
   TableSortLabel,
   TextField,
+  Tooltip,
   Typography,
 } from "@mui/material";
 import SearchRounded from "@mui/icons-material/SearchRounded";
 import Footer from "@app/components/Footer";
+import { ConfirmDialog } from "@app/components/Dialog";
 import Navbar from "@app/components/Navbar";
 import AdminUserDetailsDialog from "./AdminUserDetailsDialog";
 import { PageAlert } from "@app/components/PageAlert/PageAlert";
+import { getSession } from "@app/services/authApi";
 import {
   getAdminUsers,
+  updateAdminUserStatus,
   type AdminUserResponse,
   type AdminUserSortField,
   type AdminUserSortOrder,
@@ -62,6 +67,17 @@ function getUserName(user: AdminUserResponse) {
   return [firstName, lastName].filter(Boolean).join(" ") || "Unnamed user";
 }
 
+function getUserInitials(user: AdminUserResponse) {
+  const firstName = user.preferredName?.trim() || user.firstName?.trim() || "";
+  const initials = [firstName, user.lastName?.trim() || ""]
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((name) => name[0].toLocaleUpperCase())
+    .join("");
+
+  return initials || user.email?.trim().charAt(0).toLocaleUpperCase() || "U";
+}
+
 function formatDate(value: string) {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
@@ -73,13 +89,28 @@ function formatDate(value: string) {
       });
 }
 
+function renderEmailAddress(email: string | null) {
+  if (!email) {
+    return "No email address available";
+  }
+
+  return email.split(/([@._+-])/g).map((part, index) => (
+    <span key={index}>
+      {part}
+      {/^[@._+-]$/.test(part) ? <wbr /> : null}
+    </span>
+  ));
+}
+
 export default function AdminUsers() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { sortBy, sortOrder } = getAdminUserSort(searchParams);
   const [users, setUsers] = useState<AdminUserResponse[]>([]);
-  const [accountEnabledById, setAccountEnabledById] = useState<
-    Record<string, boolean>
-  >({});
+  const [userPendingDisable, setUserPendingDisable] =
+    useState<AdminUserResponse | null>(null);
+  const [updatingUserIds, setUpdatingUserIds] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [selectedUser, setSelectedUser] = useState<AdminUserResponse | null>(
     null,
   );
@@ -89,10 +120,56 @@ export default function AdminUsers() {
   const [hasLoadedUsers, setHasLoadedUsers] = useState(false);
   const [error, setError] = useState("");
   const [isLoadErrorDismissed, setIsLoadErrorDismissed] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [isCurrentUserResolved, setIsCurrentUserResolved] = useState(false);
+  const [currentUserError, setCurrentUserError] = useState("");
   const [reloadToken, setReloadToken] = useState(0);
   const topScrollbarRef = useRef<HTMLDivElement>(null);
   const topScrollbarContentRef = useRef<HTMLDivElement>(null);
   const tableContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let isCurrentRequest = true;
+
+    getSession()
+      .then((session) => {
+        if (!isCurrentRequest) {
+          return;
+        }
+
+        if (!session.userId) {
+          setCurrentUserError(
+            "Unable to verify your account. Account status controls are unavailable.",
+          );
+          return;
+        }
+
+        setCurrentUserId(session.userId);
+      })
+      .catch((requestError: unknown) => {
+        if (!isCurrentRequest) {
+          return;
+        }
+
+        console.error(
+          "Unable to verify the current administrator:",
+          requestError,
+        );
+        setCurrentUserError(
+          "Unable to verify your account. Account status controls are unavailable.",
+        );
+      })
+      .finally(() => {
+        if (isCurrentRequest) {
+          setIsCurrentUserResolved(true);
+        }
+      });
+
+    return () => {
+      isCurrentRequest = false;
+    };
+  }, []);
 
   useEffect(() => {
     const topScrollbar = topScrollbarRef.current;
@@ -215,6 +292,65 @@ export default function AdminUsers() {
     setSearchParams(updatedParams, { preventScrollReset: true });
   };
 
+  const handleAccountStatusChange = async (
+    user: AdminUserResponse,
+    isEnabled: boolean,
+  ) => {
+    if (!currentUserId || user.id === currentUserId) {
+      return;
+    }
+
+    setActionError("");
+    setUpdatingUserIds((current) => new Set(current).add(user.id));
+
+    try {
+      const updatedUser = await updateAdminUserStatus(user.id, isEnabled);
+      setUsers((current) =>
+        current.map((item) =>
+          item.id === updatedUser.id ? updatedUser : item,
+        ),
+      );
+      setSelectedUser((current) =>
+        current?.id === updatedUser.id ? updatedUser : current,
+      );
+    } catch (requestError: unknown) {
+      console.error(
+        "Unable to update administrator user status:",
+        requestError,
+      );
+      setActionError(
+        requestError instanceof Error
+          ? requestError.message
+          : "Unable to update account status.",
+      );
+    } finally {
+      setUpdatingUserIds((current) => {
+        const updated = new Set(current);
+        updated.delete(user.id);
+        return updated;
+      });
+    }
+  };
+
+  const confirmAccountDisable = () => {
+    if (!userPendingDisable) {
+      return;
+    }
+
+    const user = userPendingDisable;
+    setUserPendingDisable(null);
+    void handleAccountStatusChange(user, false);
+  };
+
+  const loadErrorIsVisible = Boolean(error && !isLoadErrorDismissed);
+  const pageErrorMessage = [
+    loadErrorIsVisible ? error : "",
+    currentUserError,
+    actionError,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
     <Box className="admin-users-page">
       <Container maxWidth="xl" className="admin-users-shell">
@@ -232,26 +368,34 @@ export default function AdminUsers() {
             </Box>
           </Box>
 
-          {error && !isLoadErrorDismissed ? (
+          {pageErrorMessage ? (
             <PageAlert
               severity="error"
-              onClose={() => setIsLoadErrorDismissed(true)}
+              onClose={() => {
+                if (loadErrorIsVisible) {
+                  setIsLoadErrorDismissed(true);
+                }
+                setCurrentUserError("");
+                setActionError("");
+              }}
               action={
-                <Button
-                  color="inherit"
-                  size="small"
-                  onClick={() => {
-                    setLoading(!hasLoadedUsers);
-                    setError("");
-                    setIsLoadErrorDismissed(false);
-                    setReloadToken((token) => token + 1);
-                  }}
-                >
-                  Retry
-                </Button>
+                loadErrorIsVisible ? (
+                  <Button
+                    color="inherit"
+                    size="small"
+                    onClick={() => {
+                      setLoading(!hasLoadedUsers);
+                      setError("");
+                      setIsLoadErrorDismissed(false);
+                      setReloadToken((token) => token + 1);
+                    }}
+                  >
+                    Retry
+                  </Button>
+                ) : undefined
               }
             >
-              {error}
+              {pageErrorMessage}
             </PageAlert>
           ) : null}
 
@@ -374,14 +518,20 @@ export default function AdminUsers() {
                     </TableRow>
                   ) : (
                     filteredUsers.map((user) => {
-                      const isAccountEnabled =
-                        accountEnabledById[user.id] ?? true;
+                      const isCurrentUser = user.id === currentUserId;
+                      const isStatusControlUnavailable =
+                        !isCurrentUserResolved || !currentUserId;
+                      const statusControlReason = isCurrentUser
+                        ? "You can't disable your own account."
+                        : isStatusControlUnavailable
+                          ? "Unable to verify the current account."
+                          : "";
 
                       return (
                         <TableRow
                           key={`${rowAnimationKey}-${user.id}`}
                           hover
-                          className={`admin-users-data-row loaded-list-item${isAccountEnabled ? "" : " account-disabled"}`}
+                          className={`admin-users-data-row loaded-list-item${user.isEnabled ? "" : " account-disabled"}`}
                           tabIndex={0}
                           aria-haspopup="dialog"
                           aria-label={`View details for ${getUserName(user)}`}
@@ -426,23 +576,45 @@ export default function AdminUsers() {
                                 className="admin-users-account-status"
                                 aria-hidden="true"
                               >
-                                {isAccountEnabled ? "Enabled" : "Disabled"}
+                                {user.isEnabled ? "Enabled" : "Disabled"}
                               </Typography>
-                              <Switch
-                                checked={isAccountEnabled}
-                                onChange={(_, checked) =>
-                                  setAccountEnabledById((current) => ({
-                                    ...current,
-                                    [user.id]: checked,
-                                  }))
-                                }
-                                size="small"
+                              <Tooltip
+                                title={statusControlReason}
+                                placement="top"
+                                arrow
                                 slotProps={{
-                                  input: {
-                                    "aria-label": `Account enabled status for ${getUserName(user)}`,
+                                  tooltip: {
+                                    className: "admin-users-tooltip",
                                   },
                                 }}
-                              />
+                              >
+                                <span>
+                                  <Switch
+                                    checked={user.isEnabled}
+                                    disabled={
+                                      isCurrentUser ||
+                                      isStatusControlUnavailable ||
+                                      updatingUserIds.has(user.id)
+                                    }
+                                    onChange={(_, checked) => {
+                                      if (checked) {
+                                        void handleAccountStatusChange(
+                                          user,
+                                          true,
+                                        );
+                                      } else {
+                                        setUserPendingDisable(user);
+                                      }
+                                    }}
+                                    size="small"
+                                    slotProps={{
+                                      input: {
+                                        "aria-label": `Account enabled status for ${getUserName(user)}`,
+                                      },
+                                    }}
+                                  />
+                                </span>
+                              </Tooltip>
                             </Box>
                           </TableCell>
                         </TableRow>
@@ -458,6 +630,58 @@ export default function AdminUsers() {
         <AdminUserDetailsDialog
           user={selectedUser}
           onClose={() => setSelectedUser(null)}
+        />
+
+        <ConfirmDialog
+          open={Boolean(userPendingDisable)}
+          title="Disable account?"
+          message={
+            userPendingDisable ? (
+              <Box sx={{ display: "grid", gap: 1.5 }}>
+                <Box
+                  sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 1.5,
+                  }}
+                >
+                  <Avatar
+                    sx={{
+                      width: 40,
+                      height: 40,
+                      flexShrink: 0,
+                      bgcolor:
+                        "color-mix(in srgb, var(--color-bronze) 24%, var(--color-paper))",
+                      color: "var(--color-ink)",
+                      fontSize: 14,
+                      fontWeight: 700,
+                    }}
+                  >
+                    {getUserInitials(userPendingDisable)}
+                  </Avatar>
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography sx={{ fontWeight: 700, lineHeight: 1.35 }}>
+                      {getUserName(userPendingDisable)}
+                    </Typography>
+                    <Typography
+                      variant="body2"
+                      color="text.secondary"
+                      sx={{ mt: 0.25 }}
+                    >
+                      {renderEmailAddress(userPendingDisable.email)}
+                    </Typography>
+                  </Box>
+                </Box>
+                <Typography variant="body2">
+                  This user will lose access to FinHub until an admin re-enables
+                  the account.
+                </Typography>
+              </Box>
+            ) : null
+          }
+          confirmLabel="Disable account"
+          onConfirm={confirmAccountDisable}
+          onCancel={() => setUserPendingDisable(null)}
         />
 
         <Footer />

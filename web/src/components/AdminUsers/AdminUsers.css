@@ -276,11 +276,64 @@
   box-shadow: none;
 }
 
+.admin-users-account-control .MuiSwitch-switchBase.Mui-disabled.Mui-checked {
+  color: var(--color-mist) !important;
+  opacity: 0.8;
+}
+
+.admin-users-account-control
+  .MuiSwitch-switchBase.Mui-disabled.Mui-checked
+  + .MuiSwitch-track {
+  background: color-mix(
+    in srgb,
+    var(--color-bronze) 55%,
+    var(--color-slate)
+  ) !important;
+  opacity: 0.8 !important;
+}
+
+.admin-users-account-control
+  .MuiSwitch-switchBase.Mui-disabled
+  + .MuiSwitch-track {
+  opacity: 0.6 !important;
+}
+
+.admin-users-account-control
+  .MuiSwitch-switchBase.Mui-disabled
+  .MuiSwitch-thumb {
+  background: var(--color-mist) !important;
+}
+
 .admin-users-account-control .MuiSwitch-switchBase .MuiTouchRipple-child,
 .admin-users-account-control
   .MuiSwitch-switchBase
   .MuiTouchRipple-rippleVisible {
   background-color: var(--border-accent) !important;
+}
+
+.admin-users-tooltip {
+  max-width: 220px !important;
+  padding: 8px 12px !important;
+  border: 1px solid var(--border-accent);
+  border-radius: 8px !important;
+  background: color-mix(
+    in srgb,
+    var(--color-slate) 65%,
+    var(--color-ink)
+  ) !important;
+  color: var(--color-cream) !important;
+  box-shadow: 0 8px 24px var(--shadow-soft);
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  line-height: 1.4 !important;
+}
+
+.admin-users-tooltip .MuiTooltip-arrow {
+  color: color-mix(
+    in srgb,
+    var(--color-slate) 65%,
+    var(--color-ink)
+  ) !important;
 }
 
 .admin-users-account-status {
