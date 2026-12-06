@@ -16,6 +16,7 @@ import Insights from "@app/components/Insights";
 import Categories from "@app/components/Categories";
 import Rules from "@app/components/Rules";
 import AdminUsers from "@app/components/AdminUsers";
+import AdminMappings from "@app/components/AdminMappings";
 
 function App() {
   return (
@@ -44,6 +45,7 @@ function App() {
 
       <Route element={<ProtectedRoute requireAdministrator />}>
         <Route path="/admin/users" element={<AdminUsers />} />
+        <Route path="/admin/mappings" element={<AdminMappings />} />
       </Route>
 
       {/* 404 Catch-All */}

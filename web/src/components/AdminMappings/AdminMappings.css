@@ -1,0 +1,156 @@
+.rules-summary {
+  margin-top: 12px !important;
+  color: var(--color-mist) !important;
+  font-size: 13px !important;
+  font-weight: 600;
+}
+
+.rule-empty-card {
+  border: 1px dashed var(--border-accent) !important;
+  border-radius: 16px !important;
+  background: color-mix(
+    in srgb,
+    var(--color-slate) 18%,
+    var(--color-ink)
+  ) !important;
+  box-shadow: none !important;
+}
+
+.rule-empty-card .MuiCardContent-root {
+  display: flex;
+  min-height: 220px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px !important;
+  text-align: center;
+}
+
+.rule-empty-title {
+  color: var(--color-cream);
+  font-size: 24px !important;
+  font-weight: 700 !important;
+}
+
+.rule-empty-copy {
+  margin: 8px 0 20px !important;
+  color: var(--color-mist) !important;
+  font-size: 13px !important;
+}
+
+.mapping-card {
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: 16px !important;
+  background: color-mix(
+    in srgb,
+    var(--color-slate) 29%,
+    var(--color-ink)
+  ) !important;
+  box-shadow: none !important;
+  transition: border-color 160ms ease;
+}
+
+.mapping-card:hover {
+  border-color: var(--border-accent) !important;
+}
+
+.mapping-card .MuiCardContent-root {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 18px 20px !important;
+}
+
+.mapping-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mapping-title {
+  color: var(--color-cream) !important;
+  font-size: 16px !important;
+  font-weight: 700 !important;
+}
+
+.mapping-key {
+  margin-top: 2px !important;
+  color: var(--color-bronze) !important;
+  font-size: 12px !important;
+}
+
+.mapping-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.mapping-facts span {
+  padding: 4px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-slate) 24%, transparent);
+  color: var(--color-cream);
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.mapping-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+}
+
+/* Form dialog */
+.app-dialog .MuiDialog-paper:has(.mapping-dialog-form) {
+  max-width: calc(100vw - 32px);
+}
+
+.mapping-dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mapping-dialog-section-label {
+  margin-top: 6px !important;
+  color: var(--color-bronze) !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.14em;
+}
+
+.mapping-dialog-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.mapping-dialog-form .MuiFormControl-root {
+  width: 100%;
+}
+
+.mapping-dialog-form .MuiInputBase-multiline {
+  height: auto !important;
+}
+
+.mapping-dialog-checkbox {
+  color: var(--color-ink);
+}
+
+@media (max-width: 600px) {
+  .mapping-dialog-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .mapping-card .MuiCardContent-root {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .mapping-actions {
+    justify-content: flex-end;
+  }
+}
