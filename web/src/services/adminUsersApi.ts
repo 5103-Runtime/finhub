@@ -11,6 +11,9 @@ export type AdminUserSortField =
 
 export type AdminUserSortOrder = "asc" | "desc";
 
+/**
+ * @brief Represents a user returned by the administrator users API.
+ */
 export interface AdminUserResponse {
   id: string;
   email: string | null;
@@ -22,6 +25,29 @@ export interface AdminUserResponse {
   isEnabled: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * @brief Represents a paginated list of administrator user records and counts.
+ */
+export interface AdminUserPageResponse {
+  items: AdminUserResponse[];
+  totalCount: number;
+  userCount: number;
+  administratorCount: number;
+  page: number;
+  pageSize: number;
+}
+
+/**
+ * @brief Defines optional sorting, paging, and search parameters for retrieving administrator users.
+ */
+export interface GetAdminUsersOptions {
+  sortBy?: AdminUserSortField;
+  sortOrder?: AdminUserSortOrder;
+  page?: number;
+  pageSize?: number;
+  search?: string;
 }
 
 /**
@@ -39,16 +65,27 @@ export function updateAdminUserStatus(id: string, isEnabled: boolean) {
 }
 
 /**
- * Retrieves the users available to administrators.
- * @param sortBy The optional field used to sort the users.
- * @param sortOrder The sort direction.
- * @returns A promise containing the users.
+ * Retrieves a page of users available to administrators.
+ * @param options The sorting, paging, and search options.
+ * @returns A promise containing the users and paging metadata.
  * @throws ApiError If the request fails or the caller is not an administrator.
  */
-export function getAdminUsers(
-  sortBy: AdminUserSortField = "createdAt",
-  sortOrder: AdminUserSortOrder = "desc",
-) {
-  const query = new URLSearchParams({ sortBy, sortOrder });
-  return apiGet<AdminUserResponse[]>(`/api/admin/users?${query.toString()}`);
+export function getAdminUsers(options: GetAdminUsersOptions = {}) {
+  const {
+    sortBy = "createdAt",
+    sortOrder = "desc",
+    page = 0,
+    pageSize = 25,
+    search,
+  } = options;
+  const query = new URLSearchParams({
+    sortBy,
+    sortOrder,
+    page: String(page),
+    pageSize: String(pageSize),
+  });
+  if (search?.trim()) {
+    query.set("search", search.trim());
+  }
+  return apiGet<AdminUserPageResponse>(`/api/admin/users?${query.toString()}`);
 }

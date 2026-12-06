@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   Avatar,
@@ -6,6 +6,7 @@ import {
   Button,
   Chip,
   Container,
+  IconButton,
   InputAdornment,
   Paper,
   Switch,
@@ -14,12 +15,16 @@ import {
   TableCell,
   TableContainer,
   TableHead,
+  TablePagination,
   TableRow,
   TableSortLabel,
   TextField,
   Tooltip,
   Typography,
 } from "@mui/material";
+import type { TablePaginationActionsProps } from "@mui/material/TablePaginationActions";
+import ChevronLeftRounded from "@mui/icons-material/ChevronLeftRounded";
+import ChevronRightRounded from "@mui/icons-material/ChevronRightRounded";
 import SearchRounded from "@mui/icons-material/SearchRounded";
 import Footer from "@app/components/Footer";
 import { ConfirmDialog } from "@app/components/Dialog";
@@ -41,6 +46,8 @@ interface SortableColumn {
   field: AdminUserSortField;
 }
 
+const pageSizeOptions = [10, 25, 50, 100];
+
 const sortableColumns: SortableColumn[] = [
   { label: "User", field: "lastName" },
   { label: "Email", field: "email" },
@@ -59,6 +66,20 @@ function getAdminUserSort(params: URLSearchParams): {
   const sortOrder = params.get("sortOrder") === "asc" ? "asc" : "desc";
 
   return { sortBy, sortOrder };
+}
+
+function getAdminUserPageSize(params: URLSearchParams) {
+  const parsedPageSize = Number(params.get("pageSize"));
+  return pageSizeOptions.includes(parsedPageSize) ? parsedPageSize : 25;
+}
+
+function getAdminUserPage(params: URLSearchParams, pageSize: number) {
+  const parsedPage = Number(params.get("page"));
+  return Number.isSafeInteger(parsedPage) &&
+    parsedPage >= 0 &&
+    parsedPage <= Math.floor(2_147_483_647 / pageSize)
+    ? parsedPage
+    : 0;
 }
 
 function getUserName(user: AdminUserResponse) {
@@ -102,10 +123,77 @@ function renderEmailAddress(email: string | null) {
   ));
 }
 
+function AdminUsersPaginationActions({
+  className,
+  count,
+  disabled = false,
+  getItemAriaLabel,
+  onPageChange,
+  page,
+  rowsPerPage,
+}: TablePaginationActionsProps) {
+  const lastPage =
+    count === -1 ? page + 1 : Math.max(0, Math.ceil(count / rowsPerPage) - 1);
+  const previousLabel = getItemAriaLabel("previous");
+  const nextLabel = getItemAriaLabel("next");
+
+  return (
+    <Box className={className} aria-label="Pagination controls">
+      <Tooltip
+        title={previousLabel}
+        placement="top"
+        arrow
+        slotProps={{
+          tooltip: { className: "admin-users-tooltip" },
+        }}
+      >
+        <span>
+          <IconButton
+            type="button"
+            aria-label={previousLabel}
+            disabled={disabled || page === 0}
+            onClick={(event) => onPageChange(event, page - 1)}
+            size="small"
+          >
+            <ChevronLeftRounded />
+          </IconButton>
+        </span>
+      </Tooltip>
+      <Tooltip
+        title={nextLabel}
+        placement="top"
+        arrow
+        slotProps={{
+          tooltip: { className: "admin-users-tooltip" },
+        }}
+      >
+        <span>
+          <IconButton
+            type="button"
+            aria-label={nextLabel}
+            disabled={disabled || (count !== -1 && page >= lastPage)}
+            onClick={(event) => onPageChange(event, page + 1)}
+            size="small"
+          >
+            <ChevronRightRounded />
+          </IconButton>
+        </span>
+      </Tooltip>
+    </Box>
+  );
+}
+
 export default function AdminUsers() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { sortBy, sortOrder } = getAdminUserSort(searchParams);
+  const pageSize = getAdminUserPageSize(searchParams);
+  const page = getAdminUserPage(searchParams, pageSize);
   const [users, setUsers] = useState<AdminUserResponse[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [userCount, setUserCount] = useState(0);
+  const [administratorCount, setAdministratorCount] = useState(0);
+  const paginationPage =
+    totalCount === 0 ? 0 : Math.min(page, Math.ceil(totalCount / pageSize) - 1);
   const [userPendingDisable, setUserPendingDisable] =
     useState<AdminUserResponse | null>(null);
   const [updatingUserIds, setUpdatingUserIds] = useState<Set<string>>(
@@ -117,7 +205,6 @@ export default function AdminUsers() {
   const [search, setSearch] = useState("");
   const [rowAnimationKey, setRowAnimationKey] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [hasLoadedUsers, setHasLoadedUsers] = useState(false);
   const [error, setError] = useState("");
   const [isLoadErrorDismissed, setIsLoadErrorDismissed] = useState(false);
   const [actionError, setActionError] = useState("");
@@ -223,63 +310,80 @@ export default function AdminUsers() {
 
   useEffect(() => {
     let isCurrentRequest = true;
+    let isRedirectingToResolvedPage = false;
+    const searchTerm = search.trim();
 
-    getAdminUsers(sortBy, sortOrder)
-      .then((loadedUsers) => {
-        if (isCurrentRequest) {
-          setUsers(loadedUsers);
-          setRowAnimationKey((key) => key + 1);
-          setHasLoadedUsers(true);
+    const timeoutId = window.setTimeout(
+      () => {
+        if (!isCurrentRequest) {
+          return;
         }
-      })
-      .catch((requestError: unknown) => {
-        if (isCurrentRequest) {
-          setIsLoadErrorDismissed(false);
-          console.error(
-            "Unable to load administrator user list:",
-            requestError,
-          );
-          setError(
-            requestError instanceof Error
-              ? requestError.message
-              : "Unable to load users.",
-          );
-        }
-      })
-      .finally(() => {
-        if (isCurrentRequest) {
-          setLoading(false);
-        }
-      });
+
+        setLoading(true);
+        setError("");
+        getAdminUsers({
+          sortBy,
+          sortOrder,
+          page,
+          pageSize,
+          search: searchTerm,
+        })
+          .then((response) => {
+            if (!isCurrentRequest) {
+              return;
+            }
+
+            if (response.page !== page) {
+              isRedirectingToResolvedPage = true;
+              setSearchParams(
+                (currentParams) => {
+                  const updatedParams = new URLSearchParams(currentParams);
+                  if (response.page === 0) {
+                    updatedParams.delete("page");
+                  } else {
+                    updatedParams.set("page", String(response.page));
+                  }
+                  return updatedParams;
+                },
+                { replace: true, preventScrollReset: true },
+              );
+              return;
+            }
+
+            setUsers(response.items);
+            setTotalCount(response.totalCount);
+            setUserCount(response.userCount);
+            setAdministratorCount(response.administratorCount);
+            setRowAnimationKey((key) => key + 1);
+          })
+          .catch((requestError: unknown) => {
+            if (isCurrentRequest) {
+              setIsLoadErrorDismissed(false);
+              console.error(
+                "Unable to load administrator user list:",
+                requestError,
+              );
+              setError(
+                requestError instanceof Error
+                  ? requestError.message
+                  : "Unable to load users.",
+              );
+            }
+          })
+          .finally(() => {
+            if (isCurrentRequest && !isRedirectingToResolvedPage) {
+              setLoading(false);
+            }
+          });
+      },
+      searchTerm ? 250 : 0,
+    );
 
     return () => {
       isCurrentRequest = false;
+      window.clearTimeout(timeoutId);
     };
-  }, [reloadToken, sortBy, sortOrder]);
-
-  const filteredUsers = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase();
-    if (!query) {
-      return users;
-    }
-
-    return users.filter((user) =>
-      [getUserName(user), user.email ?? "", user.role, user.id].some((value) =>
-        value.toLocaleLowerCase().includes(query),
-      ),
-    );
-  }, [search, users]);
-
-  const administratorCount = users.filter(
-    (user) => user.role === "administrator",
-  ).length;
-  const userCount = users.filter((user) => user.role === "user").length;
-  const filteredAdministratorCount = filteredUsers.filter(
-    (user) => user.role === "administrator",
-  ).length;
-  const filteredUserCount = filteredUsers.filter(
-    (user) => user.role === "user",
-  ).length;
+  }, [page, pageSize, reloadToken, search, setSearchParams, sortBy, sortOrder]);
 
   const handleSort = (field: AdminUserSortField) => {
     const updatedParams = new URLSearchParams(searchParams);
@@ -288,8 +392,43 @@ export default function AdminUsers() {
 
     updatedParams.set("sortBy", field);
     updatedParams.set("sortOrder", nextSortOrder);
+    updatedParams.delete("page");
+    setLoading(true);
     setError("");
     setSearchParams(updatedParams, { preventScrollReset: true });
+  };
+
+  const updatePaginationParams = (nextPage: number, nextPageSize: number) => {
+    const updatedParams = new URLSearchParams(searchParams);
+    if (nextPage === 0) {
+      updatedParams.delete("page");
+    } else {
+      updatedParams.set("page", String(nextPage));
+    }
+
+    if (nextPageSize === 25) {
+      updatedParams.delete("pageSize");
+    } else {
+      updatedParams.set("pageSize", String(nextPageSize));
+    }
+
+    setLoading(true);
+    setError("");
+    setSearchParams(updatedParams, { preventScrollReset: true });
+  };
+
+  const handleSearchChange = (nextSearch: string) => {
+    setSearch(nextSearch);
+    setLoading(true);
+    setError("");
+    if (page > 0) {
+      const updatedParams = new URLSearchParams(searchParams);
+      updatedParams.delete("page");
+      setSearchParams(updatedParams, {
+        replace: true,
+        preventScrollReset: true,
+      });
+    }
   };
 
   const handleAccountStatusChange = async (
@@ -384,7 +523,7 @@ export default function AdminUsers() {
                     color="inherit"
                     size="small"
                     onClick={() => {
-                      setLoading(!hasLoadedUsers);
+                      setLoading(true);
                       setError("");
                       setIsLoadErrorDismissed(false);
                       setReloadToken((token) => token + 1);
@@ -418,21 +557,20 @@ export default function AdminUsers() {
                   All users
                 </Typography>
                 <Typography className="admin-users-result-count">
-                  {search.trim() ? `${filteredUsers.length} of ` : ""}
-                  {users.length} {users.length === 1 ? "account" : "accounts"}
+                  {totalCount}
+                  {search.trim() ? " matching" : ""}
+                  {totalCount === 1 ? " account" : " accounts"}
                   {" · "}
-                  {search.trim() ? `${filteredUserCount} of ` : ""}
                   {userCount} {userCount === 1 ? "user" : "users"}
                   {" · "}
-                  {search.trim() ? `${filteredAdministratorCount} of ` : ""}
                   {administratorCount}{" "}
                   {administratorCount === 1 ? "admin" : "admins"}
                 </Typography>
               </Box>
               <TextField
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search name, email, or ID"
+                onChange={(event) => handleSearchChange(event.target.value)}
+                placeholder="Search name, email, role, or ID"
                 aria-label="Search users"
                 autoComplete="off"
                 size="small"
@@ -502,13 +640,13 @@ export default function AdminUsers() {
                         Loading users…
                       </TableCell>
                     </TableRow>
-                  ) : error && !hasLoadedUsers ? (
+                  ) : error ? (
                     <TableRow>
                       <TableCell colSpan={6} className="admin-users-message">
                         Users could not be loaded.
                       </TableCell>
                     </TableRow>
-                  ) : filteredUsers.length === 0 ? (
+                  ) : users.length === 0 ? (
                     <TableRow>
                       <TableCell colSpan={6} className="admin-users-message">
                         {search.trim()
@@ -517,7 +655,7 @@ export default function AdminUsers() {
                       </TableCell>
                     </TableRow>
                   ) : (
-                    filteredUsers.map((user) => {
+                    users.map((user) => {
                       const isCurrentUser = user.id === currentUserId;
                       const isStatusControlUnavailable =
                         !isCurrentUserResolved || !currentUserId;
@@ -624,6 +762,32 @@ export default function AdminUsers() {
                 </TableBody>
               </Table>
             </TableContainer>
+            <TablePagination
+              component="div"
+              ActionsComponent={AdminUsersPaginationActions}
+              className="admin-users-pagination"
+              count={totalCount}
+              page={paginationPage}
+              rowsPerPage={pageSize}
+              rowsPerPageOptions={pageSizeOptions}
+              onPageChange={(_, nextPage) =>
+                updatePaginationParams(nextPage, pageSize)
+              }
+              onRowsPerPageChange={(event) =>
+                updatePaginationParams(0, Number(event.target.value))
+              }
+              slotProps={{
+                select: {
+                  MenuProps: {
+                    slotProps: {
+                      paper: {
+                        className: "admin-users-pagination-menu",
+                      },
+                    },
+                  },
+                },
+              }}
+            />
           </Paper>
         </Box>
 
