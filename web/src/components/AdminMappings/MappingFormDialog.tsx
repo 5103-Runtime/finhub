@@ -75,9 +75,13 @@ export default function MappingFormDialog({
     useEffect(() => {
         if (open) {
             form.reset(mapping ? toMappingFormData(mapping) : emptyMappingForm);
-            setServerError("");
         }
     }, [open, mapping, form]);
+
+    const handleClose = () => {
+        setServerError("");
+        onClose();
+    };
 
     const onSubmit: SubmitHandler<MappingFormData> = async (data) => {
         setServerError("");
@@ -104,7 +108,7 @@ export default function MappingFormDialog({
             title={mapping ? "Edit mapping" : "Add a mapping"}
             form={form}
             onSubmit={onSubmit}
-            onClose={onClose}
+            onClose={handleClose}
             submitLabel={mapping ? "Save mapping" : "Add mapping"}
             error={serverError}
         >
