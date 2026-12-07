@@ -361,25 +361,28 @@ public sealed class ReportPdfService : IReportPdfService
         bool hasTransactionLines)
     {
         column.Item().Text("Unusual purchases").FontSize(14).SemiBold().FontColor(BrandBronze);
-        column.Item().Text(
-            "Based on your existing unusual-purchase alerts (default 6-month window); flagged purchases remain included in totals.");
         if (!hasTransactionLines)
         {
             column.Item().Text("Transaction details were not requested; alerts were not checked.");
-            return;
         }
-
-        ReportLineAnalysis[] unusualPurchases = transactions
-            .Where(transaction => transaction.IsUnusualPurchase)
-            .OrderByDescending(transaction => Math.Abs(transaction.Line.Amount))
-            .ToArray();
-        if (unusualPurchases.Length == 0)
+        else
         {
-            column.Item().Text("No unusual purchases were flagged by your current alert settings.");
-            return;
+            ReportLineAnalysis[] unusualPurchases = transactions
+                .Where(transaction => transaction.IsUnusualPurchase)
+                .OrderByDescending(transaction => Math.Abs(transaction.Line.Amount))
+                .ToArray();
+            if (unusualPurchases.Length == 0)
+            {
+                column.Item().Text("No unusual purchases were flagged by your current alert settings.");
+            }
+            else
+            {
+                AddLineTable(column, unusualPurchases);
+            }
         }
 
-        AddLineTable(column, unusualPurchases);
+        column.Item().Text(
+            "Based on your existing unusual-purchase alerts (default 6-month window); flagged purchases remain included in totals.");
     }
 
     /// <summary>
