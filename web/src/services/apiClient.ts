@@ -131,6 +131,67 @@ export function apiGet<TResponse>(path: string): Promise<TResponse> {
 }
 
 /**
+ * Sends an authenticated GET request for a file and retries once after refreshing
+ * the session when the server returns 401 Unauthorized.
+ * @param path The API endpoint path to send the request to.
+ * @returns The file blob and optional response filename.
+ * @throws ApiError When the network request fails or the API returns a non-success response.
+ */
+export async function apiGetFile(
+  path: string,
+): Promise<{ blob: Blob; filename?: string }> {
+  const fetchResponse = async () => {
+    try {
+      return await fetch(path, { credentials: "include" });
+    } catch {
+      throw new ApiError(
+        0,
+        "Could not reach the server. Please try again.",
+        "network_error",
+      );
+    }
+  };
+
+  let response = await fetchResponse();
+  if (response.status === 401 && !refreshExcludedPaths.has(path)) {
+    try {
+      await sendRequest<undefined, void>(
+        "/api/auth/refresh",
+        "POST",
+        undefined,
+        false,
+      );
+      response = await fetchResponse();
+    } catch (refreshError) {
+      if (!(refreshError instanceof ApiError)) {
+        throw refreshError;
+      }
+    }
+  }
+
+  if (!response.ok) {
+    const data = (await response.json().catch(() => null)) as ErrorBody | null;
+    const firstFieldError = data?.errors
+      ? Object.values(data.errors)[0]?.[0]
+      : undefined;
+    throw new ApiError(
+      response.status,
+      data?.error ??
+        firstFieldError ??
+        data?.detail ??
+        data?.title ??
+        `Request failed (${response.status})`,
+      data?.errorCode,
+      data?.errors,
+    );
+  }
+
+  const disposition = response.headers.get("Content-Disposition");
+  const filename = disposition?.match(/filename="?([^";]+)"?/i)?.[1];
+  return { blob: await response.blob(), filename };
+}
+
+/**
  * Sends an authenticated POST request to the specified path with a JSON body.
  * @param path The API endpoint path to send the request to.
  * @param body The request body to send with the request.
