@@ -31,6 +31,29 @@ interface ErrorBody {
   errors?: Record<string, string[]>;
 }
 
+/**
+ * @brief Parses an unsuccessful API response into the shared API error type.
+ * @param response The unsuccessful response to inspect.
+ * @returns The API error represented by the response body and status.
+ */
+async function getApiError(response: Response): Promise<ApiError> {
+  const data = (await response.json().catch(() => null)) as ErrorBody | null;
+  const firstFieldError = data?.errors
+    ? Object.values(data.errors)[0]?.[0]
+    : undefined;
+
+  return new ApiError(
+    response.status,
+    data?.error ??
+      firstFieldError ??
+      data?.detail ??
+      data?.title ??
+      `Request failed (${response.status})`,
+    data?.errorCode,
+    data?.errors,
+  );
+}
+
 const refreshExcludedPaths = new Set([
   "/api/auth/login",
   "/api/auth/register",
@@ -39,6 +62,27 @@ const refreshExcludedPaths = new Set([
   "/api/auth/forgot-password",
   "/api/auth/reset-password",
 ]);
+
+/**
+ * @brief Refreshes the current session when a request receives an authorization failure.
+ * @returns Whether the refresh succeeded.
+ */
+async function refreshSession(): Promise<boolean> {
+  try {
+    await sendRequest<undefined, void>(
+      "/api/auth/refresh",
+      "POST",
+      undefined,
+      false,
+    );
+    return true;
+  } catch (refreshError) {
+    if (refreshError instanceof ApiError) {
+      return false;
+    }
+    throw refreshError;
+  }
+}
 
 /**
  * Sends an authenticated JSON request and transparently retries once after
@@ -83,34 +127,13 @@ async function sendRequest<TBody, TResponse>(
   }
 
   if (res.status === 401 && allowRefresh && !refreshExcludedPaths.has(path)) {
-    try {
-      await sendRequest<undefined, void>(
-        "/api/auth/refresh",
-        "POST",
-        undefined,
-        false,
-      );
+    if (await refreshSession()) {
       return sendRequest<TBody, TResponse>(path, method, body, false);
-    } catch (refreshError) {
-      if (!(refreshError instanceof ApiError)) {
-        throw refreshError;
-      }
     }
   }
 
   if (!res.ok) {
-    const data = (await res.json().catch(() => null)) as ErrorBody | null;
-    const firstFieldError = data?.errors
-      ? Object.values(data.errors)[0]?.[0]
-      : undefined;
-    const message =
-      data?.error ??
-      firstFieldError ??
-      data?.detail ??
-      data?.title ??
-      `Request failed (${res.status})`;
-
-    throw new ApiError(res.status, message, data?.errorCode, data?.errors);
+    throw await getApiError(res);
   }
 
   if (res.status === 204) {
@@ -128,6 +151,46 @@ async function sendRequest<TBody, TResponse>(
  */
 export function apiGet<TResponse>(path: string): Promise<TResponse> {
   return sendRequest<undefined, TResponse>(path, "GET");
+}
+
+/**
+ * Sends an authenticated GET request for a file and retries once after refreshing
+ * the session when the server returns 401 Unauthorized.
+ * @param path The API endpoint path to send the request to.
+ * @returns The file blob and optional response filename.
+ * @throws ApiError When the network request fails or the API returns a non-success response.
+ */
+export async function apiGetFile(
+  path: string,
+): Promise<{ blob: Blob; filename?: string }> {
+  const fetchResponse = async () => {
+    try {
+      return await fetch(path, { credentials: "include" });
+    } catch {
+      throw new ApiError(
+        0,
+        "Could not reach the server. Please try again.",
+        "network_error",
+      );
+    }
+  };
+
+  let response = await fetchResponse();
+  if (
+    response.status === 401 &&
+    !refreshExcludedPaths.has(path) &&
+    (await refreshSession())
+  ) {
+    response = await fetchResponse();
+  }
+
+  if (!response.ok) {
+    throw await getApiError(response);
+  }
+
+  const disposition = response.headers.get("Content-Disposition");
+  const filename = disposition?.match(/filename="?([^";]+)"?/i)?.[1];
+  return { blob: await response.blob(), filename };
 }
 
 /**

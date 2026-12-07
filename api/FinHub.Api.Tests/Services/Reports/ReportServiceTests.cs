@@ -28,9 +28,6 @@ public sealed class ReportServiceTests(TestContext testContext)
     private static readonly DateOnly TransferDate = new(2026, 11, 12);
     private static readonly DateTime Created = new(2026, 11, 30, 12, 0, 0, DateTimeKind.Utc);
 
-    /// <summary>
-    /// Gets filters that each select a different part of the seeded transactions.
-    /// </summary>
     private static IEnumerable<object[]> FilterCases =>
     [
         [TransactionFilters.None],
@@ -55,10 +52,6 @@ public sealed class ReportServiceTests(TestContext testContext)
         Assert.IsInstanceOfType<ReportService>(service);
     }
 
-    /// <summary>
-    /// Verifies that the lines are the user's own transactions in report order: by date, then
-    /// account, then statement line, then manual entries by creation time, then by ID.
-    /// </summary>
     [TestMethod]
     public async Task GetReportAsync_ListsTheUsersTransactionsInReportOrder()
     {
@@ -93,9 +86,6 @@ public sealed class ReportServiceTests(TestContext testContext)
         Assert.AreEqual(TransferInId, report.Lines[11].TransactionId);
     }
 
-    /// <summary>
-    /// Verifies that a line carries its account, currency, and category names, and null for no category.
-    /// </summary>
     [TestMethod]
     public async Task GetReportAsync_NamesTheAccountCurrencyAndCategoryOfEachLine()
     {
@@ -128,10 +118,6 @@ public sealed class ReportServiceTests(TestContext testContext)
         Assert.IsNull(pay.CategoryName);
     }
 
-    /// <summary>
-    /// Verifies the totals of the user's transactions, with and without lines: transfer legs and
-    /// another user's transactions count toward none, and a zero amount still gets its rows.
-    /// </summary>
     [TestMethod]
     [DataRow(true)]
     [DataRow(false)]
@@ -172,9 +158,6 @@ public sealed class ReportServiceTests(TestContext testContext)
             report.Months.ToArray());
     }
 
-    /// <summary>
-    /// Verifies that a report without lines has the same totals as one with them, whatever the filters.
-    /// </summary>
     [TestMethod]
     [DynamicData(nameof(FilterCases))]
     public async Task GetReportAsync_AddsUpTheSameTotalsWithAndWithoutLines(TransactionFilters filters)
@@ -200,9 +183,6 @@ public sealed class ReportServiceTests(TestContext testContext)
         CollectionAssert.AreEqual(detailed.Months.ToArray(), summary.Months.ToArray());
     }
 
-    /// <summary>
-    /// Verifies that the transaction list filters select the transactions a report covers.
-    /// </summary>
     [TestMethod]
     public async Task GetReportAsync_AppliesTheFilters()
     {
@@ -223,9 +203,6 @@ public sealed class ReportServiceTests(TestContext testContext)
         Assert.AreEqual(new ReportTotal("CAD", 52m, 0m, 52m), report.Totals[0]);
     }
 
-    /// <summary>
-    /// Verifies that both legs of a transfer are listed and that a report of nothing else has no totals.
-    /// </summary>
     [TestMethod]
     public async Task GetReportAsync_ListsTransferLegsButLeavesThemOutOfTheTotals()
     {
@@ -246,9 +223,34 @@ public sealed class ReportServiceTests(TestContext testContext)
         Assert.AreEqual(0, report.Months.Count);
     }
 
-    /// <summary>
-    /// Verifies that filters the transaction list would reject are rejected here too.
-    /// </summary>
+    [TestMethod]
+    public async Task GetAccountSummariesAsync_SumsAllRecordedTransactionAmounts()
+    {
+        using FinHubDbContext dbContext = await CreateSeededDbContextAsync();
+        dbContext.Transactions.Add(
+            Line(SavingsId, null, new DateOnly(2025, 12, 31), "Earlier transaction", -15m));
+        await dbContext.SaveChangesAsync(testContext.CancellationToken);
+        ReportService service = new(dbContext);
+        TransactionFilters filters = TransactionFilters.None with
+        {
+            AccountIds = [SavingsId],
+            CategoryIds = [FoodCategoryId],
+            FromDate = new DateOnly(2026, 11, 1),
+            ToDate = new DateOnly(2026, 11, 30),
+            MinAmount = 100m,
+            Search = "not in seeded data"
+        };
+
+        IReadOnlyList<ReportAccountSummary> summaries = await service.GetAccountSummariesAsync(
+            UserId,
+            filters,
+            testContext.CancellationToken);
+
+        ReportAccountSummary summary = summaries.Single();
+        Assert.AreEqual(SavingsId, summary.AccountId);
+        Assert.AreEqual(337m, summary.CalculatedBalance);
+    }
+
     [TestMethod]
     public async Task GetReportAsync_RejectsFiltersThatFailValidation()
     {
@@ -264,9 +266,6 @@ public sealed class ReportServiceTests(TestContext testContext)
             () => service.GetReportAsync(UserId, filters, includeLines: false, testContext.CancellationToken));
     }
 
-    /// <summary>
-    /// Verifies that a report cannot be asked for without filters.
-    /// </summary>
     [TestMethod]
     public async Task GetReportAsync_RejectsMissingFilters()
     {
@@ -277,10 +276,6 @@ public sealed class ReportServiceTests(TestContext testContext)
             () => service.GetReportAsync(UserId, null!, includeLines: false, testContext.CancellationToken));
     }
 
-    /// <summary>
-    /// Verifies that both report queries translate to PostgreSQL with every filter set, which
-    /// the in-memory provider of the other tests cannot show. No database is contacted.
-    /// </summary>
     [TestMethod]
     public void ReportQueries_TranslateToPostgreSql()
     {
@@ -309,11 +304,6 @@ public sealed class ReportServiceTests(TestContext testContext)
         StringAssert.Contains(buckets, "GROUP BY");
     }
 
-    /// <summary>
-    /// Creates an isolated in-memory database with three accounts for the user, a transfer
-    /// between two of them, and one account for another user.
-    /// </summary>
-    /// <returns>The seeded database context.</returns>
     private async Task<FinHubDbContext> CreateSeededDbContextAsync()
     {
         DbContextOptions<FinHubDbContext> options =
@@ -354,13 +344,13 @@ public sealed class ReportServiceTests(TestContext testContext)
 
         // Added out of report order on purpose.
         dbContext.Transactions.AddRange(
-            Line(SavingsId, null, new DateOnly(2026, 11, 20), "Interest", 2m),
-            Line(SavingsId, null, TransferDate, "Move to savings", 300m, id: TransferInId, transferId: TransferId),
+            Line(SavingsId, null, new DateOnly(2026, 11, 20), "Interest", 2m, balanceAfter: 552m),
+            Line(SavingsId, null, TransferDate, "Move to savings", 300m, id: TransferInId, transferId: TransferId, balanceAfter: 550m),
             Line(ChequingId, null, TransferDate, "Move to savings", -300m, id: TransferOutId, transferId: TransferId),
             Line(ChequingId, GiftsCategoryId, new DateOnly(2026, 11, 11), "Free sample", 0m),
             Line(ChequingId, FoodCategoryId, new DateOnly(2026, 11, 10), "Groceries", -80m),
             Line(UsAccountId, FoodCategoryId, new DateOnly(2026, 11, 5), "Snack", -5m),
-            Line(SavingsId, null, new DateOnly(2026, 11, 2), "Deposit", 50m, statementLine: 1),
+            Line(SavingsId, null, new DateOnly(2026, 11, 2), "Deposit", 50m, statementLine: 1, balanceAfter: 250m),
             Line(ChequingId, null, new DateOnly(2026, 11, 2), "Cash", -20m, createdAt: Created.AddMinutes(1), id: CashId),
             Line(ChequingId, null, new DateOnly(2026, 11, 2), "Tea", -3m, id: TeaId),
             Line(ChequingId, null, new DateOnly(2026, 11, 2), "Coffee", -4m, id: CoffeeId),
@@ -373,9 +363,6 @@ public sealed class ReportServiceTests(TestContext testContext)
         return dbContext;
     }
 
-    /// <summary>
-    /// Creates an account.
-    /// </summary>
     private static FinancialAccount Account(Guid id, Guid userId, string name, string currency) => new()
     {
         Id = id,
@@ -385,9 +372,6 @@ public sealed class ReportServiceTests(TestContext testContext)
         Currency = currency
     };
 
-    /// <summary>
-    /// Creates a transaction; a manual entry unless a statement line is given.
-    /// </summary>
     private static Transaction Line(
         Guid accountId,
         Guid? categoryId,
@@ -397,7 +381,8 @@ public sealed class ReportServiceTests(TestContext testContext)
         int? statementLine = null,
         DateTime? createdAt = null,
         Guid? id = null,
-        Guid? transferId = null) => new()
+        Guid? transferId = null,
+        decimal? balanceAfter = null) => new()
         {
             Id = id ?? Guid.NewGuid(),
             AccountId = accountId,
@@ -407,6 +392,7 @@ public sealed class ReportServiceTests(TestContext testContext)
             Description = description,
             Amount = amount,
             StatementLine = statementLine,
+            BalanceAfter = balanceAfter,
             CreatedAt = createdAt ?? Created
         };
 }

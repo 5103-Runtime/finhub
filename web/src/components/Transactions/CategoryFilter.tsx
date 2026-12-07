@@ -54,16 +54,16 @@ export function CategoryFilter({
           : undefined
       }
     >
-      {hasSelectedCategoryFilter && <InputLabel shrink>Category</InputLabel>}
+      <InputLabel shrink>Category</InputLabel>
       <Select
         className="ledger-category-form-select"
         displayEmpty
-        label={hasSelectedCategoryFilter ? "Category" : undefined}
+        label="Category"
         value={value}
         style={{ "--category-color": selectedCategory.color } as CSSProperties}
         renderValue={(selectedValue) =>
           selectedValue === ""
-            ? "Category"
+            ? "All categories"
             : selectedValue === "__uncategorized"
               ? "None"
               : selectedCategory.label

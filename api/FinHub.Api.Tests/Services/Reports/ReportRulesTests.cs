@@ -236,9 +236,6 @@ public sealed class ReportRulesTests
         Assert.AreEqual(new ReportMonthTotal(NovemberMonth, "CAD", 100m, 40m, 60m), report.Months[0]);
     }
 
-    /// <summary>
-    /// Creates a report line on the chequing account.
-    /// </summary>
     private static ReportLine Line(
         decimal amount,
         DateOnly? date = null,
@@ -257,10 +254,6 @@ public sealed class ReportRulesTests
             "Test transaction",
             amount);
 
-    /// <summary>
-    /// Creates a report line with the fields that decide its position; a manual entry on the
-    /// chequing account unless told otherwise.
-    /// </summary>
     private static ReportRow Row(
         string description,
         DateOnly? date = null,
@@ -285,9 +278,6 @@ public sealed class ReportRulesTests
             statementLine,
             createdAt ?? Created);
 
-    /// <summary>
-    /// Creates a bucket; uncategorized, in November 2026, and in Canadian dollars unless told otherwise.
-    /// </summary>
     private static ReportBucket Bucket(
         decimal income,
         decimal spending,

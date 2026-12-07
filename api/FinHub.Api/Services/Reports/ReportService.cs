@@ -30,6 +30,60 @@ public sealed class ReportService(FinHubDbContext dbContext) : IReportService
             : ReportRules.BuildSummary(await ReportBuckets(userId, filters).ToListAsync(cancellationToken));
     }
 
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ReportAccountSummary>> GetAccountSummariesAsync(
+        Guid userId,
+        TransactionFilters filters,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(filters);
+
+        if (filters.Validate() is (string error, _))
+        {
+            throw new ArgumentException(error, nameof(filters));
+        }
+
+        IQueryable<Models.FinancialAccount> accountQuery = dbContext.FinancialAccounts
+            .AsNoTracking()
+            .Where(account => account.UserId == userId);
+        if (filters.AccountIds.Count > 0)
+        {
+            accountQuery = accountQuery.Where(account => filters.AccountIds.Contains(account.Id));
+        }
+
+        List<Models.FinancialAccount> accounts = await accountQuery
+            .OrderBy(account => account.Name)
+            .ThenBy(account => account.Id)
+            .ToListAsync(cancellationToken);
+        if (accounts.Count == 0)
+        {
+            return [];
+        }
+
+        Guid[] accountIds = accounts.Select(account => account.Id).ToArray();
+        Dictionary<Guid, decimal> balancesByAccount = await dbContext.Transactions
+            .AsNoTracking()
+            .Where(transaction => accountIds.Contains(transaction.AccountId))
+            .GroupBy(transaction => transaction.AccountId)
+            .Select(group => new
+            {
+                AccountId = group.Key,
+                Balance = group.Sum(transaction => transaction.Amount)
+            })
+            .ToDictionaryAsync(
+                summary => summary.AccountId,
+                summary => summary.Balance,
+                cancellationToken);
+
+        return accounts
+            .Select(account => new ReportAccountSummary(
+                account.Id,
+                account.Name,
+                account.Currency,
+                balancesByAccount.GetValueOrDefault(account.Id)))
+            .ToArray();
+    }
+
     /// <summary>
     /// Selects the user's matching transactions with the names a report line carries.
     /// </summary>

@@ -17,6 +17,7 @@ import Categories from "@app/components/Categories";
 import Rules from "@app/components/Rules";
 import AdminUsers from "@app/components/AdminUsers";
 import AdminMappings from "@app/components/AdminMappings";
+import Reports from "@app/components/Reports";
 
 function App() {
   return (
@@ -41,6 +42,7 @@ function App() {
         <Route path="/insights" element={<Insights />} />
         <Route path="/categories" element={<Categories />} />
         <Route path="/rules" element={<Rules />} />
+        <Route path="/reports" element={<Reports />} />
       </Route>
 
       <Route element={<ProtectedRoute requireAdministrator />}>

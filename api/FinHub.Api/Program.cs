@@ -43,6 +43,7 @@ builder.Services.AddScoped<IStatementMappingService, StatementMappingService>();
 builder.Services.AddScoped<IStatementParser, CsvStatementParser>();
 builder.Services.AddScoped<IInsightService, InsightService>();
 builder.Services.AddScoped<IReportService, ReportService>();
+builder.Services.AddScoped<IReportPdfService, ReportPdfService>();
 
 // The production values live in appsettings.json; override per environment with RateLimiting__Auth__PermitLimit, RateLimiting__Auth__WindowSeconds,
 // RateLimiting__GuestPreview__PermitLimit, and RateLimiting__GuestPreview__WindowSeconds.

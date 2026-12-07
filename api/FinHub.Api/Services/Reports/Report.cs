@@ -85,6 +85,19 @@ public sealed record ReportLine(
     decimal Amount);
 
 /// <summary>
+/// Represents a calculated current account balance.
+/// </summary>
+/// <param name="AccountId">The account identifier.</param>
+/// <param name="AccountName">The account's display name.</param>
+/// <param name="Currency">The account's currency.</param>
+/// <param name="CalculatedBalance">The sum of the account's recorded transaction amounts.</param>
+public sealed record ReportAccountSummary(
+    Guid AccountId,
+    string AccountName,
+    string Currency,
+    decimal CalculatedBalance);
+
+/// <summary>
 /// Represents a report line together with the transaction fields that only decide its position.
 /// </summary>
 /// <param name="Line">The report line.</param>
