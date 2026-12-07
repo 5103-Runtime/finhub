@@ -23,11 +23,7 @@ import RestartAltRounded from "@mui/icons-material/RestartAltRounded";
 import Footer from "@app/components/Footer";
 import Navbar from "@app/components/Navbar";
 import { PageAlert } from "@app/components/PageAlert/PageAlert";
-import {
-  getAccounts,
-  type AccountCurrency,
-  type AccountResponse,
-} from "@app/services/accountsApi";
+import { getAccounts, type AccountResponse } from "@app/services/accountsApi";
 import {
   getCategories,
   type CategoryResponse,
@@ -37,17 +33,19 @@ import type { CategoryOption } from "@app/components/Transactions/categoryTypes"
 import {
   downloadReportPdf,
   getReportPreview,
-  type ReportCategoryTotal,
+  type ReportLine,
   type ReportPreviewResponse,
-  type ReportResponse,
-  type ReportTotal,
 } from "@app/services/reportApi";
 import { getCategoryColor } from "@app/utils/categories";
 import { getErrorMessage } from "@app/utils/formErrors";
 import { formatSignedCurrency } from "@app/utils/transactions";
+import {
+  getAmountClassName,
+  getCurrencyCode,
+  getSummaryMetrics,
+} from "./reportMetrics";
 import "./Reports.css";
 
-type AmountClassName = "is-positive" | "is-negative" | "is-neutral";
 type ReportControlFilterKey =
   | "accountId"
   | "categoryId"
@@ -67,16 +65,6 @@ const reportFilterKeys = [
   "search",
 ] as const;
 
-const getAmountClassName = (amount: number): AmountClassName => {
-  if (amount > 0) {
-    return "is-positive";
-  }
-  if (amount < 0) {
-    return "is-negative";
-  }
-  return "is-neutral";
-};
-
 interface CollapsibleReportCardProps {
   kicker?: string;
   title: string;
@@ -86,6 +74,54 @@ interface CollapsibleReportCardProps {
   expanded?: boolean;
   onExpandedChange?: (expanded: boolean) => void;
   children: ReactNode;
+}
+
+interface ReportLineListProps {
+  lines: ReportLine[];
+  unusualPurchaseIds: ReadonlySet<string>;
+  showUnusualPurchaseAlerts: boolean;
+}
+
+/**
+ * @brief Renders report transaction or transfer rows in the activity list.
+ * @param lines The rows to display.
+ * @param unusualPurchaseIds Transaction IDs with an unusual-purchase alert.
+ * @param showUnusualPurchaseAlerts Whether to display alert labels for matching rows.
+ * @returns The formatted activity rows.
+ */
+function ReportLineList({
+  lines,
+  unusualPurchaseIds,
+  showUnusualPurchaseAlerts,
+}: ReportLineListProps) {
+  return (
+    <Box className="reports-lines">
+      {lines.map((line) => (
+        <Box className="reports-line" key={line.transactionId}>
+          <Box>
+            <Typography className="reports-line-description">
+              {line.description}
+            </Typography>
+            {showUnusualPurchaseAlerts &&
+              unusualPurchaseIds.has(line.transactionId) && (
+                <Typography className="reports-line-alert">
+                  Unusual purchase alert
+                </Typography>
+              )}
+            <Typography className="reports-line-meta">
+              {line.transactionDate} · {line.accountName} ·{" "}
+              {line.categoryName ?? "Uncategorized"}
+            </Typography>
+          </Box>
+          <Typography
+            className={`reports-line-amount ${getAmountClassName(line.amount)}`}
+          >
+            {formatSignedCurrency(line.amount, getCurrencyCode(line.currency))}
+          </Typography>
+        </Box>
+      ))}
+    </Box>
+  );
 }
 
 function CollapsibleReportCard({
@@ -140,150 +176,6 @@ function CollapsibleReportCard({
       </CardContent>
     </Card>
   );
-}
-
-const getCurrencyCode = (currency: string): AccountCurrency =>
-  currency === "USD" ? "USD" : "CAD";
-
-const formatPercentage = (value: number) =>
-  new Intl.NumberFormat("en-CA", {
-    style: "percent",
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  }).format(value);
-
-function getReportMonthCount(
-  report: ReportResponse,
-  context: ReportPreviewResponse["context"],
-): number {
-  const dates = (report.lines ?? [])
-    .filter((line) => line.transferId === null)
-    .map((line) => line.transactionDate)
-    .sort();
-  const start = context.fromDate ?? dates[0];
-  const end = context.toDate ?? dates.at(-1);
-  if (!start || !end || start > end) {
-    return 0;
-  }
-
-  const [startYear, startMonth] = start.slice(0, 7).split("-").map(Number);
-  const [endYear, endMonth] = end.slice(0, 7).split("-").map(Number);
-  return endYear * 12 + endMonth - (startYear * 12 + startMonth) + 1;
-}
-
-function getLargestSpendingCategory(
-  report: ReportResponse,
-  total: ReportTotal,
-): string {
-  if (total.spending === 0) {
-    return "N/A";
-  }
-
-  let largest: ReportCategoryTotal | undefined;
-  for (const category of report.categories) {
-    const categoryName = category.categoryName?.trim();
-    if (
-      category.spending > 0 &&
-      categoryName &&
-      categoryName.toLowerCase() !== "uncategorized" &&
-      category.currency.toLowerCase() === total.currency.toLowerCase() &&
-      (!largest || category.spending > largest.spending)
-    ) {
-      largest = category;
-    }
-  }
-
-  return largest
-    ? `${largest.categoryName} (${formatPercentage(largest.spending / total.spending)})`
-    : "N/A";
-}
-
-function getUncategorizedSpendingShare(
-  report: ReportResponse,
-  total: ReportTotal,
-): string {
-  if (total.spending === 0) {
-    return "N/A";
-  }
-
-  const uncategorizedSpending = report.categories
-    .filter(
-      (category) =>
-        category.spending > 0 &&
-        (!category.categoryName ||
-          category.categoryName.toLowerCase() === "uncategorized") &&
-        category.currency.toLowerCase() === total.currency.toLowerCase(),
-    )
-    .reduce((sum, category) => sum + category.spending, 0);
-  return formatPercentage(uncategorizedSpending / total.spending);
-}
-
-function getSummaryMetrics(
-  report: ReportResponse,
-  context: ReportPreviewResponse["context"],
-) {
-  const monthCount = getReportMonthCount(report, context);
-  const transactions = (report.lines ?? []).filter(
-    (line) => line.transferId === null,
-  );
-  const definitions: {
-    label: string;
-    value: (total: ReportTotal) => string;
-  }[] = [
-    {
-      label: "Average monthly income",
-      value: (total) =>
-        monthCount === 0
-          ? "N/A"
-          : formatSignedCurrency(
-              total.income / monthCount,
-              getCurrencyCode(total.currency),
-            ),
-    },
-    {
-      label: "Average monthly spending",
-      value: (total) =>
-        monthCount === 0
-          ? "N/A"
-          : formatSignedCurrency(
-              -total.spending / monthCount,
-              getCurrencyCode(total.currency),
-            ),
-    },
-    {
-      label: "Savings rate (net / income)",
-      value: (total) =>
-        total.income === 0 ? "N/A" : formatPercentage(total.net / total.income),
-    },
-    {
-      label: "Largest spending category",
-      value: (total) => getLargestSpendingCategory(report, total),
-    },
-    {
-      label: "Uncategorized spending share",
-      value: (total) => getUncategorizedSpendingShare(report, total),
-    },
-    {
-      label: "Transactions counted",
-      value: (total) =>
-        report.lines === null
-          ? "N/A"
-          : String(
-              transactions.filter(
-                (line) =>
-                  line.currency.toLowerCase() === total.currency.toLowerCase(),
-              ).length,
-            ),
-    },
-  ];
-
-  return {
-    monthCount,
-    rows: definitions.map(({ label, value }) => ({
-      label,
-      values: report.totals.map(value),
-    })),
-  };
 }
 
 export default function Reports() {
@@ -862,10 +754,6 @@ export default function Reports() {
                 title="Unusual purchases"
                 className="reports-preview-card"
               >
-                <Typography className="reports-preview-note">
-                  Based on your existing unusual-purchase alerts (default
-                  6-month window); flagged purchases remain included in totals.
-                </Typography>
                 {unusualPurchases.length === 0 ? (
                   <Typography className="reports-card-detail">
                     No unusual purchases were flagged by your current alert
@@ -913,6 +801,10 @@ export default function Reports() {
                     </table>
                   </div>
                 )}
+                <Typography className="reports-preview-note">
+                  Based on your existing unusual-purchase alerts (default
+                  6-month window); flagged purchases remain included in totals.
+                </Typography>
               </CollapsibleReportCard>
 
               <CollapsibleReportCard
@@ -928,36 +820,11 @@ export default function Reports() {
                       : "No transactions matched the report filters."}
                   </Typography>
                 ) : (
-                  <Box className="reports-lines">
-                    {transactionLines.map((line) => (
-                      <Box className="reports-line" key={line.transactionId}>
-                        <Box>
-                          <Typography className="reports-line-description">
-                            {line.description}
-                          </Typography>
-                          {unusualPurchaseIds.has(line.transactionId) && (
-                            <Typography className="reports-line-alert">
-                              Unusual purchase alert
-                            </Typography>
-                          )}
-                          <Typography className="reports-line-meta">
-                            {line.transactionDate} · {line.accountName} ·{" "}
-                            {line.categoryName ?? "Uncategorized"}
-                          </Typography>
-                        </Box>
-                        <Typography
-                          className={`reports-line-amount ${getAmountClassName(
-                            line.amount,
-                          )}`}
-                        >
-                          {formatSignedCurrency(
-                            line.amount,
-                            getCurrencyCode(line.currency),
-                          )}
-                        </Typography>
-                      </Box>
-                    ))}
-                  </Box>
+                  <ReportLineList
+                    lines={transactionLines}
+                    unusualPurchaseIds={unusualPurchaseIds}
+                    showUnusualPurchaseAlerts
+                  />
                 )}
               </CollapsibleReportCard>
 
@@ -968,31 +835,11 @@ export default function Reports() {
                   count={`${transferLines.length} records`}
                   className="reports-lines-card"
                 >
-                  <Box className="reports-lines">
-                    {transferLines.map((line) => (
-                      <Box className="reports-line" key={line.transactionId}>
-                        <Box>
-                          <Typography className="reports-line-description">
-                            {line.description}
-                          </Typography>
-                          <Typography className="reports-line-meta">
-                            {line.transactionDate} · {line.accountName} ·{" "}
-                            {line.categoryName ?? "Uncategorized"}
-                          </Typography>
-                        </Box>
-                        <Typography
-                          className={`reports-line-amount ${getAmountClassName(
-                            line.amount,
-                          )}`}
-                        >
-                          {formatSignedCurrency(
-                            line.amount,
-                            getCurrencyCode(line.currency),
-                          )}
-                        </Typography>
-                      </Box>
-                    ))}
-                  </Box>
+                  <ReportLineList
+                    lines={transferLines}
+                    unusualPurchaseIds={unusualPurchaseIds}
+                    showUnusualPurchaseAlerts={false}
+                  />
                 </CollapsibleReportCard>
               )}
             </>

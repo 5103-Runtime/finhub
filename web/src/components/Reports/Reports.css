@@ -369,6 +369,8 @@
 .reports-panel-heading {
   display: flex;
   align-items: flex-start;
+  min-height: 39px;
+  margin-bottom: 14px;
 }
 
 .reports-card-label {
@@ -453,11 +455,6 @@
 .reports-table-card .MuiCardContent-root,
 .reports-lines-card .MuiCardContent-root {
   min-width: 0;
-}
-
-.reports-panel-heading {
-  min-height: 39px;
-  margin-bottom: 14px;
 }
 
 .reports-collapsible-heading {
