@@ -198,7 +198,7 @@
   min-height: 0 !important;
   color: var(--color-mist) !important;
   background: color-mix(in srgb, var(--color-ink) 35%, transparent) !important;
-  border-radius: 10px !important;
+  border-radius: 999px !important;
 }
 
 .transaction-filters
@@ -240,7 +240,7 @@
   .ledger-category-form-select
   .MuiOutlinedInput-notchedOutline {
   border: 1px solid var(--border-subtle) !important;
-  border-radius: 10px !important;
+  border-radius: 999px !important;
 }
 
 .transaction-filters

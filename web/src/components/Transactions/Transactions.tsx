@@ -1270,9 +1270,10 @@ export default function Transactions() {
                   </Box>
                   <Box className="transaction-filter-field">
                     <FormControl size="small" fullWidth>
-                      <InputLabel>Account</InputLabel>
+                      <InputLabel shrink>Account</InputLabel>
                       <Select
                         label="Account"
+                        displayEmpty
                         value={
                           accounts.some(
                             (account) =>

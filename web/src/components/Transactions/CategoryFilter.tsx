@@ -63,7 +63,7 @@ export function CategoryFilter({
         style={{ "--category-color": selectedCategory.color } as CSSProperties}
         renderValue={(selectedValue) =>
           selectedValue === ""
-            ? "Category"
+            ? "All categories"
             : selectedValue === "__uncategorized"
               ? "None"
               : selectedCategory.label

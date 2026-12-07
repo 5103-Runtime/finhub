@@ -194,6 +194,7 @@ export default function Reports() {
   const categoryId = searchParams.get("categoryId") ?? "";
   const fromDate = searchParams.get("fromDate") ?? "";
   const toDate = searchParams.get("toDate") ?? "";
+  const hasInvalidDateRange = Boolean(fromDate && toDate && fromDate > toDate);
   const search = searchParams.get("search") ?? "";
   const uncategorized = searchParams.get("uncategorized") === "true";
   const minAmount = searchParams.get("minAmount") ?? "";
@@ -371,7 +372,7 @@ export default function Reports() {
               className="reports-download-button"
               startIcon={<DownloadRounded />}
               onClick={handleDownload}
-              disabled={loading || downloading}
+              disabled={loading || downloading || hasInvalidDateRange}
             >
               {downloading ? "Preparing PDF..." : "Download PDF"}
             </Button>
@@ -382,7 +383,6 @@ export default function Reports() {
               {error}
             </PageAlert>
           )}
-
           <Box className="reports-filters">
             <Box className="reports-filter-heading">
               <Box className="reports-filter-heading-copy">
@@ -404,10 +404,11 @@ export default function Reports() {
             </Box>
             <Box className="reports-filter-grid">
               <FormControl size="small">
-                <InputLabel>Account</InputLabel>
+                <InputLabel shrink>Account</InputLabel>
                 <Select
                   value={accountId}
                   label="Account"
+                  displayEmpty
                   onChange={(event) =>
                     changeFilter("accountId", event.target.value)
                   }
@@ -455,6 +456,7 @@ export default function Reports() {
                 onChange={(event) => changeFilter("toDate", event.target.value)}
               />
               <TextField
+                className="reports-description-filter"
                 size="small"
                 label="Search descriptions"
                 value={search}
@@ -467,7 +469,9 @@ export default function Reports() {
             <Typography className="reports-status">
               Loading report...
             </Typography>
-          ) : report && previewContext && summaryMetrics ? (
+          ) : hasInvalidDateRange ? null : report &&
+            previewContext &&
+            summaryMetrics ? (
             <>
               <Typography className="reports-section-title reports-top-section-title">
                 Totals
