@@ -212,7 +212,10 @@
   ) !important;
 }
 
-.transaction-filters .ledger-category-form-select .MuiSelect-select,
+.transaction-filters .ledger-category-form-select .MuiSelect-select {
+  color: var(--color-cream) !important;
+}
+
 .transaction-filters .ledger-category-form-select .MuiSelect-icon {
   color: var(--color-mist) !important;
 }
@@ -226,6 +229,12 @@
   .ledger-category-form-select
   .MuiSelect-icon {
   color: var(--category-color) !important;
+}
+
+.transaction-filter-category-selected
+  .ledger-category-form-select
+  .MuiSelect-select {
+  font-weight: 700 !important;
 }
 
 .transaction-filters .ledger-category-form-select .MuiSelect-select {

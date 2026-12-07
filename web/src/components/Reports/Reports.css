@@ -196,7 +196,10 @@
   ) !important;
 }
 
-.reports-category-filter .ledger-category-form-select .MuiSelect-select,
+.reports-category-filter .ledger-category-form-select .MuiSelect-select {
+  color: var(--color-cream) !important;
+}
+
 .reports-category-filter .ledger-category-form-select .MuiSelect-icon {
   color: var(--color-mist) !important;
 }
