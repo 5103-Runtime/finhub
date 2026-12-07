@@ -21,6 +21,7 @@ import AddRounded from "@mui/icons-material/AddRounded";
 import CloseRounded from "@mui/icons-material/CloseRounded";
 import FilterListRounded from "@mui/icons-material/FilterListRounded";
 import ReceiptLongRounded from "@mui/icons-material/ReceiptLongRounded";
+import RestartAltRounded from "@mui/icons-material/RestartAltRounded";
 import UploadFileRounded from "@mui/icons-material/UploadFileRounded";
 import SyncAltRounded from "@mui/icons-material/SyncAltRounded";
 import Sort from "@mui/icons-material/Sort";
@@ -1220,17 +1221,19 @@ export default function Transactions() {
                 className="transaction-filters"
               >
                 <Box className="transaction-filter-panel-heading">
-                  <Box>
+                  <Box className="transaction-filter-heading-copy">
+                    <FilterListRounded />
                     <Typography className="transaction-filter-title">
                       Filter transactions
                     </Typography>
                   </Box>
                   <Button
                     className="transaction-filter-clear"
+                    startIcon={<RestartAltRounded />}
                     onClick={clearFilters}
                     disabled={!hasActiveFilters}
                   >
-                    Clear all
+                    Clear filters
                   </Button>
                 </Box>
                 <Box className="transaction-filter-grid">
