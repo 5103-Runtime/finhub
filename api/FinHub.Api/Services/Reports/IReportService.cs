@@ -23,4 +23,16 @@ public interface IReportService
         TransactionFilters filters,
         bool includeLines,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Gets calculated current balances for the selected accounts, independent of transaction filters.
+    /// </summary>
+    /// <param name="userId">The owner of the accounts.</param>
+    /// <param name="filters">The filters whose selected account IDs scope the balances.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Account balances calculated from all recorded transaction amounts.</returns>
+    Task<IReadOnlyList<ReportAccountSummary>> GetAccountSummariesAsync(
+        Guid userId,
+        TransactionFilters filters,
+        CancellationToken cancellationToken);
 }
