@@ -28,10 +28,13 @@ jobs:
             api:
               - 'api/**'
               - 'test/fixtures/statements/**'
+              - '.github/workflows/api.yml'
             web:
               - 'web/**'
+              - '.github/workflows/web.yml'
             test:
               - 'test/**'
+              - '.github/workflows/test.yml'
   api:
     needs: changes
     if: needs.changes.outputs.api == 'true'
@@ -44,3 +47,10 @@ jobs:
     needs: changes
     if: needs.changes.outputs.test == 'true'
     uses: ./.github/workflows/test.yml
+  required:
+    needs: [changes, api, web, test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
