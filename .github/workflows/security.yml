@@ -21,3 +21,13 @@ jobs:
       node-version: '24'
       audit-level: 'high'
       working-directory: 'web'
+
+  nuget-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore api/FinHub.Api.Tests -p:NuGetAuditMode=all -warnaserror:NU1903,NU1904
+      - run: dotnet restore test/FinHub.Automation.slnx -p:NuGetAuditMode=all -warnaserror:NU1903,NU1904

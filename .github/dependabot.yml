@@ -12,6 +12,8 @@ updates:
     directories:
       - /api/FinHub.Api
       - /api/FinHub.Api.Tests
+      - /test/FinHub.Automation
+      - /test/FinHub.Automation.Core
     schedule:
       interval: weekly
     commit-message:
