@@ -28,10 +28,13 @@ jobs:
             api:
               - 'api/**'
               - 'test/fixtures/statements/**'
+              - '.github/workflows/api.yml'
             web:
               - 'web/**'
+              - '.github/workflows/web.yml'
             test:
               - 'test/**'
+              - '.github/workflows/test.yml'
   api:
     needs: changes
     if: needs.changes.outputs.api == 'true'
