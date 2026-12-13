@@ -108,6 +108,22 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+// API responses carry account data, so no browser or shared cache has a reason to store them.
+// The header is set as the response starts, so nothing later in the pipeline can drop it.
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/api"))
+    {
+        context.Response.OnStarting(() =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            return Task.CompletedTask;
+        });
+    }
+
+    await next(context);
+});
+
 app.UseRateLimiter();
 
 app.UseAuthorization();
