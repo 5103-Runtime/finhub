@@ -8,6 +8,7 @@ ASP.NET Core Web API (.NET 10) using controllers.
 - Write routes out in full and in lowercase: `[Route("api/transactions")]`, not `[Route("api/[controller]")]`.
 - Secrets (connection strings, JWT keys) go in user-secrets, never in committed files.
 - Every response under `/api/` is sent with `Cache-Control: no-store`.
+- An error that nothing else handled returns `500` with `errorCode: "server_error"`.
 
 ## Local Secrets
 
