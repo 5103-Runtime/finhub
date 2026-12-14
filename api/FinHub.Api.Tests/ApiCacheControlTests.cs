@@ -1,8 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -66,22 +64,5 @@ public sealed class ApiCacheControlTests(TestContext testContext)
         using HttpResponseMessage response = await client.GetAsync(path, testContext.CancellationToken);
 
         Assert.IsNull(response.Headers.CacheControl);
-    }
-
-    /// <summary>
-    /// Adds a last middleware that clears the response, as an exception handler does, and answers 410.
-    /// </summary>
-    private sealed class ClearingStartupFilter : IStartupFilter
-    {
-        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
-        {
-            next(app);
-            app.Run(context =>
-            {
-                context.Response.Clear();
-                context.Response.StatusCode = StatusCodes.Status410Gone;
-                return Task.CompletedTask;
-            });
-        };
     }
 }
