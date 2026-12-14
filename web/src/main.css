@@ -1,4 +1,5 @@
-@import url("https://fonts.googleapis.com/css2?family=Karla:ital,wght@0,200..800;1,200..800&display=swap");
+@import "@fontsource-variable/karla";
+@import "@fontsource-variable/karla/wght-italic.css";
 @import "tailwindcss";
 
 :root {
@@ -45,7 +46,7 @@
   --shadow-soft: color-mix(in srgb, var(--color-ink) 25%, transparent);
   --divider: color-mix(in srgb, var(--color-mist) 55%, transparent);
 
-  font-family: "Karla", sans-serif;
+  font-family: "Karla Variable", sans-serif;
   color: var(--color-cream);
   background: var(--color-ink);
   font-synthesis: none;
