@@ -1,0 +1,10 @@
+*
+!api/FinHub.Api/
+!web/
+
+**/bin/
+**/obj/
+**/node_modules/
+web/dist/
+**/.env
+**/.env.*
