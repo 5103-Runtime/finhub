@@ -99,6 +99,9 @@ builder.Services.AddSingleton(services =>
         guestPreviewWindow,
         services.GetRequiredService<TimeProvider>()));
 
+// A browser that has reached the site over HTTPS is told to keep to it for a year.
+builder.Services.AddHsts(options => options.MaxAge = TimeSpan.FromDays(365));
+
 // Compression is used for the web app's files only.
 builder.Services.AddResponseCompression(options =>
     options.MimeTypes = ResponseCompressionDefaults.MimeTypes.Append("image/svg+xml"));
@@ -115,18 +118,34 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
-// API responses carry account data, so no browser or shared cache has a reason to store them.
-// The header is set as the response starts, so nothing later in the pipeline can drop it.
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+}
+
+// The headers are set as the response starts, so nothing later in the pipeline can drop them.
 app.Use(async (context, next) =>
 {
-    if (context.Request.Path.StartsWithSegments("/api"))
+    // Read as the request arrives, before anything later can rewrite the path.
+    bool isForTheApi = context.Request.Path.StartsWithSegments("/api");
+
+    context.Response.OnStarting(() =>
     {
-        context.Response.OnStarting(() =>
+        IHeaderDictionary headers = context.Response.Headers;
+        headers.XContentTypeOptions = "nosniff";
+        headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+
+        // Only the web app's files have anything to load, and they carry their own policy.
+        headers.TryAdd("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+
+        // API responses carry account data, so no browser or shared cache has a reason to store them.
+        if (isForTheApi)
         {
-            context.Response.Headers.CacheControl = "no-store";
-            return Task.CompletedTask;
-        });
-    }
+            headers.CacheControl = "no-store";
+        }
+
+        return Task.CompletedTask;
+    });
 
     await next(context);
 });
@@ -170,10 +189,25 @@ if (app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exists)
 
         web.UseStaticFiles(new StaticFileOptions
         {
-            OnPrepareResponse = context => context.Context.Response.Headers.CacheControl =
-                context.Context.Request.Path.StartsWithSegments("/assets")
+            OnPrepareResponse = context =>
+            {
+                // A range or condition that cannot be met is answered with an error, not with the file.
+                if (context.Context.Response.StatusCode >= StatusCodes.Status400BadRequest)
+                {
+                    return;
+                }
+
+                IHeaderDictionary headers = context.Context.Response.Headers;
+                headers.CacheControl = context.Context.Request.Path.StartsWithSegments("/assets")
                     ? "public, max-age=31536000, immutable"
-                    : "no-cache"
+                    : "no-cache";
+
+                // The web app loads its scripts, styles, fonts and data from this origin and nowhere else.
+                // Its component library adds styles to the page as it runs, so inline styles are allowed.
+                headers.ContentSecurityPolicy =
+                    "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; "
+                    + "form-action 'self'; frame-ancestors 'none'";
+            }
         });
     });
 }
