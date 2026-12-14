@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Threading.RateLimiting;
 using FinHub.Api.Data;
 using FinHub.Api.Statements;
@@ -5,6 +6,7 @@ using FinHub.Api.Statements.Csv;
 using FinHub.Api.Services;
 using FinHub.Api.Services.Reports;
 using FinHub.Api.Services.Statement;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -97,6 +99,11 @@ builder.Services.AddSingleton(services =>
         guestPreviewWindow,
         services.GetRequiredService<TimeProvider>()));
 
+// Compression is used for the web app's files only.
+builder.Services.AddResponseCompression(options =>
+    options.MimeTypes = ResponseCompressionDefaults.MimeTypes.Append("image/svg+xml"));
+builder.Services.Configure<BrotliCompressionProviderOptions>(options => options.Level = CompressionLevel.Optimal);
+
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 
@@ -123,6 +130,53 @@ app.Use(async (context, next) =>
 
     await next(context);
 });
+
+// A deployment carries the built web app in the web root.
+// It is served ahead of rate limiting and authorization, which are there for the API.
+if (app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exists)
+{
+    // Only a GET or HEAD that matched no endpoint can be for the web app.
+    // Requests under /api never are, so an unknown API path stays a 404.
+    static bool IsForTheWebApp(HttpContext context) =>
+        (HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method))
+        && context.GetEndpoint() is null
+        && !context.Request.Path.StartsWithSegments("/api");
+
+    app.UseWhen(IsForTheWebApp, web =>
+    {
+        web.UseResponseCompression();
+
+        // A path such as /transactions is a route inside the web app, so it gets index.html.
+        // A path that names a file never does: a missing file stays a 404.
+        // The path is put back afterwards, so anything outside this block sees what was asked for.
+        web.Use(async (context, next) =>
+        {
+            PathString path = context.Request.Path;
+
+            if (!Path.HasExtension(path.Value))
+            {
+                context.Request.Path = "/index.html";
+            }
+
+            try
+            {
+                await next(context);
+            }
+            finally
+            {
+                context.Request.Path = path;
+            }
+        });
+
+        web.UseStaticFiles(new StaticFileOptions
+        {
+            OnPrepareResponse = context => context.Context.Response.Headers.CacheControl =
+                context.Context.Request.Path.StartsWithSegments("/assets")
+                    ? "public, max-age=31536000, immutable"
+                    : "no-cache"
+        });
+    });
+}
 
 app.UseRateLimiter();
 
