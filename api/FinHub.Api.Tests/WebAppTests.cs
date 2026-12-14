@@ -66,6 +66,69 @@ public sealed class WebAppTests(TestContext testContext)
     }
 
     [TestMethod]
+    [DataRow("/")]
+    [DataRow("/transactions")]
+    [DataRow("/assets/app-abc123.js")]
+    [DataRow("/favicon.svg")]
+    public async Task Get_ReturnsTheWebAppFiles_WithTheirSecurityHeaders(string path)
+    {
+        using WebRoot webRoot = WebRoot.WithWebApp();
+        using WebApplicationFactory<Program> factory = WithWebRoot(webRoot);
+        using HttpClient client = factory.CreateClient();
+
+        using HttpResponseMessage response = await client.GetAsync(path, testContext.CancellationToken);
+
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        Assert.AreEqual("nosniff", response.Header("X-Content-Type-Options"));
+        Assert.AreEqual("strict-origin-when-cross-origin", response.Header("Referrer-Policy"));
+        Assert.AreEqual(
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; "
+            + "form-action 'self'; frame-ancestors 'none'",
+            response.Header("Content-Security-Policy"));
+    }
+
+    [TestMethod]
+    public async Task Get_KeepsAFilesHeaders_WhenTheBrowsersCopyIsStillCurrent()
+    {
+        using WebRoot webRoot = WebRoot.WithWebApp();
+        using WebApplicationFactory<Program> factory = WithWebRoot(webRoot);
+        using HttpClient client = factory.CreateClient();
+        using HttpResponseMessage first = await client.GetAsync("/assets/app-abc123.js", testContext.CancellationToken);
+        using HttpRequestMessage request = new(HttpMethod.Get, "/assets/app-abc123.js");
+        request.Headers.IfNoneMatch.Add(first.Headers.ETag!);
+
+        using HttpResponseMessage response = await client.SendAsync(request, testContext.CancellationToken);
+
+        Assert.AreEqual(HttpStatusCode.NotModified, response.StatusCode);
+        Assert.AreEqual("public, max-age=31536000, immutable", response.Headers.CacheControl?.ToString());
+        Assert.AreEqual(
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; "
+            + "form-action 'self'; frame-ancestors 'none'",
+            response.Header("Content-Security-Policy"));
+    }
+
+    [TestMethod]
+    [DataRow("Range", "bytes=999999-", HttpStatusCode.RequestedRangeNotSatisfiable)]
+    [DataRow("If-Match", "\"no-such-version\"", HttpStatusCode.PreconditionFailed)]
+    public async Task Get_DoesNotSendAFilesHeaders_WhenTheRequestForItFails(
+        string header,
+        string value,
+        HttpStatusCode expectedStatus)
+    {
+        using WebRoot webRoot = WebRoot.WithWebApp();
+        using WebApplicationFactory<Program> factory = WithWebRoot(webRoot);
+        using HttpClient client = factory.CreateClient();
+        using HttpRequestMessage request = new(HttpMethod.Get, "/assets/app-abc123.js");
+        request.Headers.Add(header, value);
+
+        using HttpResponseMessage response = await client.SendAsync(request, testContext.CancellationToken);
+
+        Assert.AreEqual(expectedStatus, response.StatusCode);
+        Assert.IsNull(response.Headers.CacheControl);
+        Assert.AreEqual("default-src 'none'; frame-ancestors 'none'", response.Header("Content-Security-Policy"));
+    }
+
+    [TestMethod]
     [DataRow("/transactions", "br")]
     [DataRow("/assets/app-abc123.js", "br")]
     [DataRow("/favicon.svg", "br")]
@@ -184,6 +247,7 @@ public sealed class WebAppTests(TestContext testContext)
 
         Assert.AreEqual(expectedStatus, response.StatusCode);
         Assert.AreEqual(string.Empty, await response.Content.ReadAsStringAsync(testContext.CancellationToken));
+        Assert.AreEqual("default-src 'none'; frame-ancestors 'none'", response.Header("Content-Security-Policy"));
     }
 
     [TestMethod]

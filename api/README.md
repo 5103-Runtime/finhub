@@ -64,6 +64,14 @@ When the web root (a `wwwroot` folder beside the published API) holds a built we
 
 A development checkout has no web root, so none of this is active: Vite serves the web app and proxies `/api/` to the API.
 
+## Security headers
+
+Every response carries `X-Content-Type-Options: nosniff` and `Referrer-Policy: strict-origin-when-cross-origin`.
+
+- The web app's files are sent with a `Content-Security-Policy` that lets the page load scripts, styles, fonts, images and data from its own origin only. Inline styles are allowed because the component library adds its styles as it runs. Inline scripts and `eval` are not.
+- Every other response is sent with `default-src 'none'; frame-ancestors 'none'`: it has nothing to load and no reason to be framed.
+- Outside Development, a response over HTTPS carries `Strict-Transport-Security: max-age=31536000`. Behind a proxy that ends TLS, the API only sees HTTPS when forwarded headers are enabled (`ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`).
+
 ## Administrator APIs
 
 These endpoints are restricted to authenticated administrators with an application profile role of `administrator`. Normal users receive `403` with `errorCode: "administrator_required"`.
