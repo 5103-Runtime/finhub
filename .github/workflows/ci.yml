@@ -19,6 +19,7 @@ jobs:
       api: ${{ steps.filter.outputs.api }}
       web: ${{ steps.filter.outputs.web }}
       test: ${{ steps.filter.outputs.test }}
+      image: ${{ steps.filter.outputs.image }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v4
@@ -35,6 +36,13 @@ jobs:
             test:
               - 'test/**'
               - '.github/workflows/test.yml'
+            image:
+              - 'Dockerfile'
+              - '.dockerignore'
+              - '.env.template'
+              - 'api/FinHub.Api/**'
+              - 'web/**'
+              - '.github/workflows/image.yml'
   api:
     needs: changes
     if: needs.changes.outputs.api == 'true'
@@ -47,8 +55,12 @@ jobs:
     needs: changes
     if: needs.changes.outputs.test == 'true'
     uses: ./.github/workflows/test.yml
+  image:
+    needs: changes
+    if: needs.changes.outputs.image == 'true'
+    uses: ./.github/workflows/image.yml
   required:
-    needs: [changes, api, web, test]
+    needs: [changes, api, web, test, image]
     if: always()
     runs-on: ubuntu-latest
     steps:

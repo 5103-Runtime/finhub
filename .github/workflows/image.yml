@@ -1,0 +1,24 @@
+name: Image
+
+on:
+  workflow_call:
+
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build --tag finhub .
+      # The container is started the way docs/hosting.md describes, with the template's placeholders as its settings.
+      - run: cp .env.template .env
+      - run: docker run --detach --name finhub --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges --env-file .env -p 8080:8080 finhub
+      # The API answers, and the web app is served at the root and for a path inside it.
+      - run: curl --fail --silent --show-error --retry 15 --retry-delay 1 --retry-all-errors http://localhost:8080/api/health
+      - run: curl --fail --silent --show-error http://localhost:8080/ | grep --fixed-strings '<div id="root">'
+      - run: curl --fail --silent --show-error http://localhost:8080/transactions | grep --fixed-strings '<div id="root">'
+      - if: failure()
+        run: docker logs finhub
