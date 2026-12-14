@@ -150,6 +150,14 @@ app.Use(async (context, next) =>
     await next(context);
 });
 
+// An error that nothing else handled is logged, and answered in the same shape as the API's other errors.
+app.UseExceptionHandler(handler => handler.Run(context =>
+    context.Response.WriteAsJsonAsync(new
+    {
+        error = "Something went wrong. Please try again.",
+        errorCode = "server_error"
+    })));
+
 // A deployment carries the built web app in the web root.
 // It is served ahead of rate limiting and authorization, which are there for the API.
 if (app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exists)
