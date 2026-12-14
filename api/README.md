@@ -53,6 +53,17 @@ Adjust either limit per environment without a code change:
 
 All four keys are required and must be positive; the API refuses to start otherwise. A rejected call returns `429` with a `Retry-After` header and `errorCode: "rate_limited"`.
 
+## Serving the web app
+
+When the web root (a `wwwroot` folder beside the published API) holds a built web app, the API serves it from the same origin as `/api/`:
+
+- A file that exists is returned as is. Files under `/assets/` are sent with `Cache-Control: public, max-age=31536000, immutable`. Every other file is sent with `no-cache`, so a browser checks it again on each load.
+- A `GET` or `HEAD` for any other path that is not under `/api/` and has no file extension returns `index.html`, so a deep link such as `/transactions` loads the app and its router takes over.
+- Text files such as HTML, scripts, styles and SVG are compressed with Brotli or gzip when the browser accepts it. Fonts and images are sent as they are.
+- Paths under `/api/` are never answered with the web app, and their responses are not compressed. An unknown one is still a `404`.
+
+A development checkout has no web root, so none of this is active: Vite serves the web app and proxies `/api/` to the API.
+
 ## Administrator APIs
 
 These endpoints are restricted to authenticated administrators with an application profile role of `administrator`. Normal users receive `403` with `errorCode: "administrator_required"`.
