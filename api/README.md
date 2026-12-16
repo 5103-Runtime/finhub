@@ -65,6 +65,8 @@ When the web root (a `wwwroot` folder beside the published API) holds a built we
 
 A development checkout has no web root, so none of this is active: Vite serves the web app and proxies `/api/` to the API.
 
+The container image is built this way. See [Hosting](../docs/hosting.md).
+
 ## Security headers
 
 Every response carries `X-Content-Type-Options: nosniff` and `Referrer-Policy: strict-origin-when-cross-origin`.
